@@ -20,6 +20,8 @@
 | `demo/` | Gradio web demo, keyframe SLAM launcher, CLI demo wrapper, and demo README |
 | `scripts/` | CLI compatibility wrappers (`infer.py`, `export_colmap.py`, `benchmark_memory.py`) and release artifact check |
 | `tests/` | pytest suite; `conftest.py` builds a tiny random `LoopMap` |
+| `cpp_ggml/` | Pure C++ inference on ggml v1.2.0 (CMake, converter, C API, CLI, gates). See `cpp_ggml/AGENTS.md` for its own iron rules, patch table and gate method; the Python side stays the reference every C++ gate is measured against. |
+| `run_loopmap_recon.sh` | Repo-root one click for the C++ path: environment, submodules + patch stack, build, models, ETH3D WAI data, then the reconstruction alignment against pytorch-cuda and its GLB replay GUI. `./run_loopmap_recon.sh --check` prints the plan without running anything. |
 
 Checkpoints are single `.safetensors` state dicts (`LoopMap.from_checkpoint`).
 

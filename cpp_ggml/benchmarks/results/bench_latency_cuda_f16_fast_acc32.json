@@ -1,0 +1,49 @@
+{
+  "geometry": {
+    "S": 2,
+    "H": 336,
+    "W": 512
+  },
+  "device": "cuda",
+  "torch_device": "cuda",
+  "gguf": "/home/asher/develop/code/dl/loopmap-ggml/cpp_ggml/models/gguf/loopmap-f16.gguf",
+  "repeats": 5,
+  "warmup": 2,
+  "rounds": 3,
+  "cpp_f32_accuracy": false,
+  "torch_autocast": "bf16 (official)",
+  "executed_steps": [
+    11,
+    11,
+    11
+  ],
+  "cpp_ms": {
+    "best": 303.6345,
+    "rounds": [
+      303.6345,
+      304.6532,
+      303.9154
+    ]
+  },
+  "torch_ms": {
+    "best": 309.5490417480469,
+    "rounds": [
+      309.87872314453125,
+      309.5490417480469,
+      309.8244934082031
+    ]
+  },
+  "speedup_vs_torch": 1.0194791492667892,
+  "clocks": {
+    "locked": false,
+    "detail": "The current user does not have permission to change clocks for GPU 00000000:01:00.0.\nTerminating early due to previous errors."
+  },
+  "sm_clock_samples_mhz": [
+    2640,
+    2715,
+    2670,
+    2715,
+    2670,
+    2715
+  ]
+}

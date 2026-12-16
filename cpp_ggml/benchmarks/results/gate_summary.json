@@ -1,0 +1,199 @@
+{
+  "cells": 21,
+  "pass": 21,
+  "fail": 0,
+  "failing_cells": [],
+  "shipped_tier": "f16",
+  "shipped_k_tier": null,
+  "rows": [
+    {
+      "cell": "cpu-f16-adaptive",
+      "backend": "cpu",
+      "tier": "f16",
+      "pass": true,
+      "worst_pose_enc_rel": 0.001864,
+      "worst_depth_rel": 0.000309,
+      "failures": []
+    },
+    {
+      "cell": "cpu-f16-firing",
+      "backend": "cpu",
+      "tier": "f16",
+      "pass": true,
+      "worst_pose_enc_rel": 0.005174,
+      "worst_depth_rel": 0.0001437,
+      "failures": []
+    },
+    {
+      "cell": "cpu-f16-fixed",
+      "backend": "cpu",
+      "tier": "f16",
+      "pass": true,
+      "worst_pose_enc_rel": 0.005174,
+      "worst_depth_rel": 0.0001437,
+      "failures": []
+    },
+    {
+      "cell": "cpu-q8_0-adaptive",
+      "backend": "cpu",
+      "tier": "q8_0",
+      "pass": true,
+      "worst_pose_enc_rel": 0.04754,
+      "worst_depth_rel": 0.002993,
+      "failures": []
+    },
+    {
+      "cell": "cpu-q8_0-firing",
+      "backend": "cpu",
+      "tier": "q8_0",
+      "pass": true,
+      "worst_pose_enc_rel": 0.1991,
+      "worst_depth_rel": 0.004128,
+      "failures": []
+    },
+    {
+      "cell": "cpu-q8_0-fixed",
+      "backend": "cpu",
+      "tier": "q8_0",
+      "pass": true,
+      "worst_pose_enc_rel": 0.1991,
+      "worst_depth_rel": 0.004128,
+      "failures": []
+    },
+    {
+      "cell": "cpu-tiny-adaptive",
+      "backend": "cpu",
+      "tier": "f32",
+      "pass": true,
+      "worst_pose_enc_rel": 2.395e-06,
+      "worst_depth_rel": 2.489e-07,
+      "failures": []
+    },
+    {
+      "cell": "cpu-tiny-firing",
+      "backend": "cpu",
+      "tier": "f32",
+      "pass": true,
+      "worst_pose_enc_rel": 2.429e-06,
+      "worst_depth_rel": 2.37e-07,
+      "failures": []
+    },
+    {
+      "cell": "cpu-tiny-fixed",
+      "backend": "cpu",
+      "tier": "f32",
+      "pass": true,
+      "worst_pose_enc_rel": 2.395e-06,
+      "worst_depth_rel": 2.489e-07,
+      "failures": []
+    },
+    {
+      "cell": "cuda-f16-adaptive",
+      "backend": "cuda",
+      "tier": "f16",
+      "pass": true,
+      "worst_pose_enc_rel": 0.00186,
+      "worst_depth_rel": 0.0002429,
+      "failures": []
+    },
+    {
+      "cell": "cuda-f16-firing",
+      "backend": "cuda",
+      "tier": "f16",
+      "pass": true,
+      "worst_pose_enc_rel": 0.005154,
+      "worst_depth_rel": 0.0002269,
+      "failures": []
+    },
+    {
+      "cell": "cuda-f16-fixed",
+      "backend": "cuda",
+      "tier": "f16",
+      "pass": true,
+      "worst_pose_enc_rel": 0.005154,
+      "worst_depth_rel": 0.0002269,
+      "failures": []
+    },
+    {
+      "cell": "cuda-q8_0-adaptive",
+      "backend": "cuda",
+      "tier": "q8_0",
+      "pass": true,
+      "worst_pose_enc_rel": 0.04759,
+      "worst_depth_rel": 0.003159,
+      "failures": []
+    },
+    {
+      "cell": "cuda-q8_0-firing",
+      "backend": "cuda",
+      "tier": "q8_0",
+      "pass": true,
+      "worst_pose_enc_rel": 0.1991,
+      "worst_depth_rel": 0.003859,
+      "failures": []
+    },
+    {
+      "cell": "cuda-q8_0-fixed",
+      "backend": "cuda",
+      "tier": "q8_0",
+      "pass": true,
+      "worst_pose_enc_rel": 0.1991,
+      "worst_depth_rel": 0.003859,
+      "failures": []
+    },
+    {
+      "cell": "vulkan-f16-adaptive",
+      "backend": "vulkan",
+      "tier": "f16",
+      "pass": true,
+      "worst_pose_enc_rel": 0.00185,
+      "worst_depth_rel": 0.0003061,
+      "failures": []
+    },
+    {
+      "cell": "vulkan-f16-firing",
+      "backend": "vulkan",
+      "tier": "f16",
+      "pass": true,
+      "worst_pose_enc_rel": 0.005121,
+      "worst_depth_rel": 0.0001408,
+      "failures": []
+    },
+    {
+      "cell": "vulkan-f16-fixed",
+      "backend": "vulkan",
+      "tier": "f16",
+      "pass": true,
+      "worst_pose_enc_rel": 0.005121,
+      "worst_depth_rel": 0.0001408,
+      "failures": []
+    },
+    {
+      "cell": "vulkan-q8_0-adaptive",
+      "backend": "vulkan",
+      "tier": "q8_0",
+      "pass": true,
+      "worst_pose_enc_rel": 0.04703,
+      "worst_depth_rel": 0.003156,
+      "failures": []
+    },
+    {
+      "cell": "vulkan-q8_0-firing",
+      "backend": "vulkan",
+      "tier": "q8_0",
+      "pass": true,
+      "worst_pose_enc_rel": 0.201,
+      "worst_depth_rel": 0.0042,
+      "failures": []
+    },
+    {
+      "cell": "vulkan-q8_0-fixed",
+      "backend": "vulkan",
+      "tier": "q8_0",
+      "pass": true,
+      "worst_pose_enc_rel": 0.201,
+      "worst_depth_rel": 0.0042,
+      "failures": []
+    }
+  ]
+}

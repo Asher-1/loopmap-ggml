@@ -178,6 +178,31 @@ See [demo/README.md](demo/README.md) for full usage, options, NPZ/PLY/COLMAP exp
 
 ---
 
+## Pure C++ reconstruction, one click
+
+`cpp_ggml/` holds a standalone C++ runtime for this checkpoint on ggml v1.2.0
+(no Python at inference time). From a fresh clone:
+
+```bash
+./run_loopmap_recon.sh            # environment -> build -> models -> data ->
+                                  # reconstruction alignment -> replay GUI
+./run_loopmap_recon.sh --check    # print the plan, run nothing
+```
+
+It provisions a Python environment only if the current one lacks torch,
+fetches the ggml submodule and verifies the patch stack, builds the CUDA and
+Vulkan CLIs, downloads the two shipped GGUFs (`loopmap-f16.gguf`,
+`loopmap-q8_0.gguf`) and the official checkpoint plus the 13 ETH3D WAI test
+scenes, and then reconstructs them with both the official pytorch-cuda arm and
+the C++ CLI. Every reconstruction metric is written to
+`cpp_ggml/benchmarks/results/recon_alignment.md`, and the point clouds
+are exported as GLB into a three.js viewer you can replay pass by pass and
+flip between runtimes at `http://127.0.0.1:8000/index.html`.
+
+Details, iron rules and the gate method: [`cpp_ggml/AGENTS.md`](cpp_ggml/AGENTS.md).
+
+---
+
 ## License
 
 LoopMap is released under the FAIR Noncommercial Research License; see [LICENSE](LICENSE).

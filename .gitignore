@@ -10,3 +10,13 @@ runs/
 *.pt
 *.npz
 *.ply
+cpp_ggml/build-*
+cpp_ggml/data/
+# the one-click reconstruction viewer's GLB site (tens of MB, regenerated)
+cpp_ggml/benchmarks/recon_site/
+# the venv run_loopmap_recon.sh creates when the current python lacks torch
+.venv-loopmap-recon/
+*.gguf
+*.safetensors
+*.lock
+*.metadata

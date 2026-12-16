@@ -1,0 +1,235 @@
+{
+  "geometry": {
+    "S": 2,
+    "H": 336,
+    "W": 512
+  },
+  "reference": "torch running the dequantized weights of the same GGUF",
+  "cells": 9,
+  "pass": 9,
+  "fail": 0,
+  "rows": [
+    {
+      "tier": "q8_0",
+      "mode": "fixed",
+      "backend": "cpu",
+      "status": "ok",
+      "ref_k_stop": 4,
+      "cpp_k_stop": 4,
+      "k_stop_equal": true,
+      "signal_max_rel": 0.028939000105492798,
+      "signal_tol": 0.3,
+      "ref_signals": [
+        1.155400037765503,
+        0.6614295840263367,
+        0.43642860651016235
+      ],
+      "cpp_signals": [
+        1.15518701,
+        0.651049137,
+        0.449058414
+      ],
+      "pass": true
+    },
+    {
+      "tier": "q8_0",
+      "mode": "fixed",
+      "backend": "cuda",
+      "status": "ok",
+      "ref_k_stop": 4,
+      "cpp_k_stop": 4,
+      "k_stop_equal": true,
+      "signal_max_rel": 0.028628684721157968,
+      "signal_tol": 0.3,
+      "ref_signals": [
+        1.155400037765503,
+        0.6614295840263367,
+        0.43642860651016235
+      ],
+      "cpp_signals": [
+        1.15515423,
+        0.642493725,
+        0.44809866
+      ],
+      "pass": true
+    },
+    {
+      "tier": "q8_0",
+      "mode": "fixed",
+      "backend": "vulkan",
+      "status": "ok",
+      "ref_k_stop": 4,
+      "cpp_k_stop": 4,
+      "k_stop_equal": true,
+      "signal_max_rel": 0.033228509212647334,
+      "signal_tol": 0.3,
+      "ref_signals": [
+        1.155400037765503,
+        0.6614295840263367,
+        0.43642860651016235
+      ],
+      "cpp_signals": [
+        1.15403724,
+        0.639451265,
+        0.449864805
+      ],
+      "pass": true
+    },
+    {
+      "tier": "q8_0",
+      "mode": "adaptive",
+      "backend": "cpu",
+      "status": "ok",
+      "ref_k_stop": 8,
+      "cpp_k_stop": 8,
+      "k_stop_equal": true,
+      "signal_max_rel": 0.043318549915160855,
+      "signal_tol": 0.3,
+      "ref_signals": [
+        1.155400037765503,
+        0.6614295840263367,
+        0.43642860651016235,
+        0.43968743085861206,
+        0.619246244430542,
+        0.7308777570724487,
+        0.6104974746704102
+      ],
+      "cpp_signals": [
+        1.15518701,
+        0.651049137,
+        0.449058414,
+        0.440100014,
+        0.603543937,
+        0.732290268,
+        0.63694334
+      ],
+      "pass": true
+    },
+    {
+      "tier": "q8_0",
+      "mode": "adaptive",
+      "backend": "cuda",
+      "status": "ok",
+      "ref_k_stop": 8,
+      "cpp_k_stop": 8,
+      "k_stop_equal": true,
+      "signal_max_rel": 0.03866755050337291,
+      "signal_tol": 0.3,
+      "ref_signals": [
+        1.155400037765503,
+        0.6614295840263367,
+        0.43642860651016235,
+        0.43968743085861206,
+        0.619246244430542,
+        0.7308777570724487,
+        0.6104974746704102
+      ],
+      "cpp_signals": [
+        1.15515423,
+        0.642493725,
+        0.44809866,
+        0.436436117,
+        0.595301509,
+        0.725315392,
+        0.628736854
+      ],
+      "pass": true
+    },
+    {
+      "tier": "q8_0",
+      "mode": "adaptive",
+      "backend": "vulkan",
+      "status": "ok",
+      "ref_k_stop": 8,
+      "cpp_k_stop": 8,
+      "k_stop_equal": true,
+      "signal_max_rel": 0.039095493349023444,
+      "signal_tol": 0.3,
+      "ref_signals": [
+        1.155400037765503,
+        0.6614295840263367,
+        0.43642860651016235,
+        0.43968743085861206,
+        0.619246244430542,
+        0.7308777570724487,
+        0.6104974746704102
+      ],
+      "cpp_signals": [
+        1.15403724,
+        0.639451265,
+        0.449864805,
+        0.436414719,
+        0.595036507,
+        0.727325678,
+        0.626455724
+      ],
+      "pass": true
+    },
+    {
+      "tier": "q8_0",
+      "mode": "firing",
+      "backend": "cpu",
+      "status": "ok",
+      "ref_k_stop": 4,
+      "cpp_k_stop": 4,
+      "k_stop_equal": true,
+      "signal_max_rel": 0.028939000105492798,
+      "signal_tol": 0.3,
+      "ref_signals": [
+        1.155400037765503,
+        0.6614295840263367,
+        0.43642860651016235
+      ],
+      "cpp_signals": [
+        1.15518701,
+        0.651049137,
+        0.449058414
+      ],
+      "pass": true
+    },
+    {
+      "tier": "q8_0",
+      "mode": "firing",
+      "backend": "cuda",
+      "status": "ok",
+      "ref_k_stop": 4,
+      "cpp_k_stop": 4,
+      "k_stop_equal": true,
+      "signal_max_rel": 0.028628684721157968,
+      "signal_tol": 0.3,
+      "ref_signals": [
+        1.155400037765503,
+        0.6614295840263367,
+        0.43642860651016235
+      ],
+      "cpp_signals": [
+        1.15515423,
+        0.642493725,
+        0.44809866
+      ],
+      "pass": true
+    },
+    {
+      "tier": "q8_0",
+      "mode": "firing",
+      "backend": "vulkan",
+      "status": "ok",
+      "ref_k_stop": 4,
+      "cpp_k_stop": 4,
+      "k_stop_equal": true,
+      "signal_max_rel": 0.033228509212647334,
+      "signal_tol": 0.3,
+      "ref_signals": [
+        1.155400037765503,
+        0.6614295840263367,
+        0.43642860651016235
+      ],
+      "cpp_signals": [
+        1.15403724,
+        0.639451265,
+        0.449864805
+      ],
+      "pass": true
+    }
+  ]
+}

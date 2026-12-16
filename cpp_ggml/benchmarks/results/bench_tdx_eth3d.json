@@ -1,0 +1,150 @@
+{
+  "final": {
+    "torch": {
+      "pose_auc_1": 82.3887458276546,
+      "pose_auc_5": 94.11944402994544,
+      "pose_auc_30": 98.7903588227828,
+      "pose_ate_rmse": 0.0042295465375807575,
+      "ray_dirs_err_deg": 0.2378741494012362,
+      "depth_abs_rel": 0.012337871404715386,
+      "depth_inlier_thres_103": 0.9297500657243997,
+      "pointmaps_abs_rel": 0.015880316634340325,
+      "pointmaps_inlier_thres_103": 0.9385062289051671
+    },
+    "cpp": {
+      "pose_auc_1": 82.03917660207732,
+      "pose_auc_5": 93.94893136497399,
+      "pose_auc_30": 98.59443544600265,
+      "pose_ate_rmse": 0.0042255833382781076,
+      "ray_dirs_err_deg": 0.5944584417874491,
+      "depth_abs_rel": 0.012302511261057116,
+      "depth_inlier_thres_103": 0.9280526178293594,
+      "pointmaps_abs_rel": 0.01580723471055706,
+      "pointmaps_inlier_thres_103": 0.9370708225866414
+    }
+  },
+  "meta": {
+    "views": {
+      "2": {
+        "scenes": [
+          "courtyard",
+          "delivery_area",
+          "electro",
+          "facade",
+          "kicker",
+          "meadow",
+          "office",
+          "pipes",
+          "playground",
+          "relief",
+          "relief_2",
+          "terrace",
+          "terrains"
+        ],
+        "sets": 182,
+        "failures": {
+          "torch": 0,
+          "cpp": 0
+        }
+      },
+      "4": {
+        "scenes": [
+          "courtyard",
+          "delivery_area",
+          "electro",
+          "facade",
+          "kicker",
+          "meadow",
+          "office",
+          "pipes",
+          "playground",
+          "relief",
+          "relief_2",
+          "terrace",
+          "terrains"
+        ],
+        "sets": 182,
+        "failures": {
+          "torch": 0,
+          "cpp": 0
+        }
+      },
+      "8": {
+        "scenes": [
+          "courtyard",
+          "delivery_area",
+          "electro",
+          "facade",
+          "kicker",
+          "meadow",
+          "office",
+          "pipes",
+          "playground",
+          "relief",
+          "relief_2",
+          "terrace",
+          "terrains"
+        ],
+        "sets": 182,
+        "failures": {
+          "torch": 0,
+          "cpp": 0
+        }
+      },
+      "16": {
+        "scenes": [
+          "courtyard",
+          "delivery_area",
+          "electro",
+          "facade",
+          "kicker",
+          "office",
+          "playground",
+          "relief",
+          "relief_2",
+          "terrace",
+          "terrains"
+        ],
+        "sets": 154,
+        "failures": {
+          "torch": 0,
+          "cpp": 0
+        }
+      },
+      "24": {
+        "scenes": [
+          "courtyard",
+          "delivery_area",
+          "electro",
+          "facade",
+          "kicker",
+          "office",
+          "playground",
+          "relief",
+          "relief_2",
+          "terrains"
+        ],
+        "sets": 140,
+        "failures": {
+          "torch": 0,
+          "cpp": 0
+        }
+      },
+      "32": {
+        "scenes": [
+          "courtyard",
+          "delivery_area",
+          "electro",
+          "facade",
+          "playground",
+          "terrains"
+        ],
+        "sets": 84,
+        "failures": {
+          "torch": 0,
+          "cpp": 1
+        }
+      }
+    }
+  }
+}

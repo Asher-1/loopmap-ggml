@@ -1,0 +1,44 @@
+{
+  "geometry": {
+    "S": 2,
+    "H": 336,
+    "W": 512
+  },
+  "device": "cpu",
+  "torch_device": "cpu",
+  "gguf": "/home/asher/develop/code/dl/loopmap-ggml/cpp_ggml/models/gguf/loopmap-f16.gguf",
+  "repeats": 3,
+  "warmup": 1,
+  "rounds": 2,
+  "cpp_f32_accuracy": false,
+  "torch_autocast": "none (f32)",
+  "executed_steps": [
+    11,
+    11
+  ],
+  "cpp_ms": {
+    "best": 27625.5873,
+    "rounds": [
+      28770.8628,
+      27625.5873
+    ]
+  },
+  "torch_ms": {
+    "best": 22328.140476252884,
+    "rounds": [
+      22355.02584837377,
+      22328.140476252884
+    ]
+  },
+  "speedup_vs_torch": 0.8082412957878685,
+  "clocks": {
+    "locked": false,
+    "detail": "The current user does not have permission to change clocks for GPU 00000000:01:00.0.\nTerminating early due to previous errors."
+  },
+  "sm_clock_samples_mhz": [
+    210,
+    210,
+    210,
+    240
+  ]
+}

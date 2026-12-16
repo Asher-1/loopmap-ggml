@@ -1,6 +1,25 @@
 # COLMAP's ruff settings (github.com/colmap/colmap, ruff.toml).
 line-length = 80
 
+# Third-party code copied verbatim into cpp_ggml/scripts/vendor (Apache-2.0 /
+# BSD-3-Clause, see cpp_ggml/scripts/vendor/THIRD_PARTY_LICENSES.md). Their
+# bodies are byte-identical to upstream, which scripts/verify_vendor.py checks,
+# so reformatting or lint-fixing them would break that guarantee. The files
+# written for this repository in the same package (wai_min.py,
+# image_normalizations.py, __init__.py) are NOT excluded.
+extend-exclude = [
+    "cpp_ggml/scripts/vendor/mapanything_min/base_dataset.py",
+    "cpp_ggml/scripts/vendor/mapanything_min/batched_sampler.py",
+    "cpp_ggml/scripts/vendor/mapanything_min/benchmark_metrics.py",
+    "cpp_ggml/scripts/vendor/mapanything_min/cropping.py",
+    "cpp_ggml/scripts/vendor/mapanything_min/easy_dataset.py",
+    "cpp_ggml/scripts/vendor/mapanything_min/eth3d.py",
+    "cpp_ggml/scripts/vendor/mapanything_min/geometry.py",
+    "cpp_ggml/scripts/vendor/mapanything_min/metrics.py",
+    "cpp_ggml/scripts/vendor/mapanything_min/misc.py",
+    "cpp_ggml/scripts/vendor/mapanything_min/warnings.py",
+]
+
 [lint]
 select = [
     # pycodestyle

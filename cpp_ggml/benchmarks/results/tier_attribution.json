@@ -1,0 +1,259 @@
+{
+  "f32_reference_pose_auc_5": 89.84615384615384,
+  "updated": "2026-12-15 21:03-22:54: torch bf16 autocast TF32 off + fast-profile camera-head exact-F32 fix; q8_0 tier-matched arms re-run on the final binaries",
+  "arms": [
+    {
+      "arm": "cuda f16",
+      "tier": "f16",
+      "backend": "cuda",
+      "profile": "fast",
+      "torch_arm": "f32 checkpoint",
+      "torch_pose_auc_5": 89.84615384615384,
+      "cpp_pose_auc_5": 89.6923076923077,
+      "cpp_minus_torch_arm": -0.153846,
+      "cpp_minus_f32_ref": -0.153846
+    },
+    {
+      "arm": "vulkan f16",
+      "tier": "f16",
+      "backend": "vulkan",
+      "profile": "fast",
+      "torch_arm": "f32 checkpoint",
+      "torch_pose_auc_5": 89.84615384615384,
+      "cpp_pose_auc_5": 89.6923076923077,
+      "cpp_minus_torch_arm": -0.153846,
+      "cpp_minus_f32_ref": -0.153846
+    },
+    {
+      "arm": "cuda q8_0",
+      "tier": "q8_0",
+      "backend": "cuda",
+      "profile": "fast",
+      "torch_arm": "f32 checkpoint",
+      "torch_pose_auc_5": 89.84615384615384,
+      "cpp_pose_auc_5": 89.84615384615384,
+      "cpp_minus_torch_arm": 0.0,
+      "cpp_minus_f32_ref": 0.0
+    },
+    {
+      "arm": "vulkan q8_0",
+      "tier": "q8_0",
+      "backend": "vulkan",
+      "profile": "fast",
+      "torch_arm": "f32 checkpoint",
+      "torch_pose_auc_5": 89.84615384615384,
+      "cpp_pose_auc_5": 90.15384615384616,
+      "cpp_minus_torch_arm": 0.307692,
+      "cpp_minus_f32_ref": 0.307692
+    },
+    {
+      "arm": "cuda q8_0 tier-matched",
+      "tier": "q8_0",
+      "backend": "cuda",
+      "profile": "fast",
+      "torch_arm": "tier-matched",
+      "torch_pose_auc_5": 90.0,
+      "cpp_pose_auc_5": 89.84615384615384,
+      "cpp_minus_torch_arm": -0.153846,
+      "cpp_minus_f32_ref": 0.0
+    },
+    {
+      "arm": "vulkan q8_0 tier-matched",
+      "tier": "q8_0",
+      "backend": "vulkan",
+      "profile": "fast",
+      "torch_arm": "tier-matched",
+      "torch_pose_auc_5": 90.0,
+      "cpp_pose_auc_5": 90.15384615384616,
+      "cpp_minus_torch_arm": 0.153846,
+      "cpp_minus_f32_ref": 0.307692
+    }
+  ],
+  "historical_tf32_on_camera_f16": {
+    "f32_reference_pose_auc_5": 86.461538,
+    "arms": [
+      {
+        "arm": "cuda f16",
+        "tier": "f16",
+        "backend": "cuda",
+        "profile": "fast",
+        "torch_arm": "f32 checkpoint",
+        "torch_pose_auc_5": 86.461538,
+        "cpp_pose_auc_5": 86.615385,
+        "cpp_minus_torch_arm": 0.153846,
+        "cpp_minus_f32_ref": 0.153846
+      },
+      {
+        "arm": "cuda q8_0",
+        "tier": "q8_0",
+        "backend": "cuda",
+        "profile": "fast",
+        "torch_arm": "f32 checkpoint",
+        "torch_pose_auc_5": 86.461538,
+        "cpp_pose_auc_5": 86.923077,
+        "cpp_minus_torch_arm": 0.461539,
+        "cpp_minus_f32_ref": 0.461539
+      },
+      {
+        "arm": "vulkan q8_0",
+        "tier": "q8_0",
+        "backend": "vulkan",
+        "profile": "fast",
+        "torch_arm": "f32 checkpoint",
+        "torch_pose_auc_5": 86.461538,
+        "cpp_pose_auc_5": 87.538462,
+        "cpp_minus_torch_arm": 1.076923,
+        "cpp_minus_f32_ref": 1.076923
+      },
+      {
+        "arm": "cuda q5_K",
+        "tier": "q5_K",
+        "backend": "cuda",
+        "profile": "fast",
+        "torch_arm": "f32 checkpoint",
+        "torch_pose_auc_5": 86.461538,
+        "cpp_pose_auc_5": 81.230769,
+        "cpp_minus_torch_arm": -5.230769000000009,
+        "cpp_minus_f32_ref": -5.230769000000009
+      },
+      {
+        "arm": "vulkan q5_K",
+        "tier": "q5_K",
+        "backend": "vulkan",
+        "profile": "fast",
+        "torch_arm": "f32 checkpoint",
+        "torch_pose_auc_5": 86.461538,
+        "cpp_pose_auc_5": 81.076923,
+        "cpp_minus_torch_arm": -5.384615000000011,
+        "cpp_minus_f32_ref": -5.384615000000011
+      },
+      {
+        "arm": "cuda q8_0 tier-matched",
+        "tier": "q8_0",
+        "backend": "cuda",
+        "profile": "fast",
+        "torch_arm": "tier-matched",
+        "torch_pose_auc_5": 86.923077,
+        "cpp_pose_auc_5": 86.923077,
+        "cpp_minus_torch_arm": 0.0,
+        "cpp_minus_f32_ref": 0.461539,
+        "tier_minus_f32_ref": 0.461539,
+        "k_stop": {
+          "torch_mean": 4.7153846153846155,
+          "cpp_mean": 4.746153846153846,
+          "equal": 126,
+          "n": 130
+        }
+      },
+      {
+        "arm": "vulkan q8_0 tier-matched",
+        "tier": "q8_0",
+        "backend": "vulkan",
+        "profile": "fast",
+        "torch_arm": "tier-matched",
+        "torch_pose_auc_5": 86.923077,
+        "cpp_pose_auc_5": 87.538462,
+        "cpp_minus_torch_arm": 0.615385,
+        "cpp_minus_f32_ref": 1.076923,
+        "tier_minus_f32_ref": 0.461539,
+        "k_stop": {
+          "torch_mean": 4.7153846153846155,
+          "cpp_mean": 4.7384615384615385,
+          "equal": 125,
+          "n": 130
+        }
+      },
+      {
+        "arm": "cuda q5_K tier-matched",
+        "tier": "q5_K",
+        "backend": "cuda",
+        "profile": "fast",
+        "torch_arm": "tier-matched",
+        "torch_pose_auc_5": 80.923077,
+        "cpp_pose_auc_5": 81.230769,
+        "cpp_minus_torch_arm": 0.30769199999998875,
+        "cpp_minus_f32_ref": -5.230769000000009,
+        "tier_minus_f32_ref": -5.538460999999998,
+        "k_stop": {
+          "torch_mean": 4.7846153846153845,
+          "cpp_mean": 4.676923076923077,
+          "equal": 127,
+          "n": 130
+        }
+      },
+      {
+        "arm": "vulkan q5_K tier-matched",
+        "tier": "q5_K",
+        "backend": "vulkan",
+        "profile": "fast",
+        "torch_arm": "tier-matched",
+        "torch_pose_auc_5": 80.923077,
+        "cpp_pose_auc_5": 81.076923,
+        "cpp_minus_torch_arm": 0.15384599999998727,
+        "cpp_minus_f32_ref": -5.384615000000011,
+        "tier_minus_f32_ref": -5.538460999999998,
+        "k_stop": {
+          "torch_mean": 4.7846153846153845,
+          "cpp_mean": 4.723076923076923,
+          "equal": 127,
+          "n": 130
+        }
+      },
+      {
+        "arm": "cuda q5_K fast + FP32 acc",
+        "tier": "q5_K",
+        "backend": "cuda",
+        "profile": "fast+acc32",
+        "torch_arm": "tier-matched",
+        "torch_pose_auc_5": 80.923077,
+        "cpp_pose_auc_5": 82.0,
+        "cpp_minus_torch_arm": 1.0769229999999936,
+        "cpp_minus_f32_ref": -4.4615380000000044,
+        "tier_minus_f32_ref": -5.538460999999998,
+        "k_stop": {
+          "torch_mean": 4.7846153846153845,
+          "cpp_mean": 4.661538461538462,
+          "equal": 127,
+          "n": 130
+        }
+      },
+      {
+        "arm": "cuda q5_K true-F32",
+        "tier": "q5_K",
+        "backend": "cuda",
+        "profile": "parity+F32",
+        "torch_arm": "tier-matched",
+        "torch_pose_auc_5": 80.923077,
+        "cpp_pose_auc_5": 81.538462,
+        "cpp_minus_torch_arm": 0.6153849999999892,
+        "cpp_minus_f32_ref": -4.923076000000009,
+        "tier_minus_f32_ref": -5.538460999999998,
+        "k_stop": {
+          "torch_mean": 4.7846153846153845,
+          "cpp_mean": 4.661538461538462,
+          "equal": 127,
+          "n": 130
+        }
+      },
+      {
+        "arm": "vulkan q8_0 parity",
+        "tier": "q8_0",
+        "backend": "vulkan",
+        "profile": "parity",
+        "torch_arm": "tier-matched",
+        "torch_pose_auc_5": 86.923077,
+        "cpp_pose_auc_5": 86.923077,
+        "cpp_minus_torch_arm": 0.0,
+        "cpp_minus_f32_ref": 0.4615390000000019,
+        "tier_minus_f32_ref": 0.4615390000000019,
+        "k_stop": {
+          "torch_mean": 4.7153846153846155,
+          "cpp_mean": 4.630769230769231,
+          "equal": 126,
+          "n": 130
+        }
+      }
+    ],
+    "updated": "2026-12-15 01:49-02:51: f16/q8_0 rows re-measured on the aligned fast default; q5_K rows are the 2026-12-14 removed-tier record"
+  }
+}

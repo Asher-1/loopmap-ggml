@@ -1,0 +1,798 @@
+{
+  "dataset": "scannetppv2",
+  "dataset_kind": "scannetppv2",
+  "covisibility_thres": 0.25,
+  "min_scene_fraction": 0.3333333333333333,
+  "skipped_views": {},
+  "data_root": "/home/asher/develop/code/dl/loopmap-ggml/cpp_ggml/data/map-anything-benchmarking/scannetppv2",
+  "scenes": [
+    "95b9971d01"
+  ],
+  "frame_counts": {
+    "95b9971d01": 541
+  },
+  "resolution": "512x336",
+  "views": [
+    2,
+    4,
+    8,
+    16,
+    24,
+    32
+  ],
+  "sets_per_pair": 1,
+  "arms": [
+    "torch",
+    "cpp-cuda",
+    "cpp-vulkan"
+  ],
+  "gguf": "/home/asher/develop/code/dl/loopmap-ggml/cpp_ggml/models/gguf/loopmap-f16.gguf",
+  "cpp_fast": true,
+  "torch_f32": false,
+  "torch_tf32": false,
+  "no_adaptive": true,
+  "max_steps": 4,
+  "me_views": [
+    16,
+    24,
+    32,
+    48,
+    64,
+    96,
+    128
+  ],
+  "chunk_tokens": 8192,
+  "host_offload_above_patches": 65536,
+  "aggregation": "sets averaged inside each view count, then view counts averaged with equal weight (paper protocol)",
+  "provenance": {
+    "timestamp_utc": "2026-12-16T10:54:23+00:00",
+    "argv": [
+      "cpp_ggml/scripts/bench_tdx_wai.py",
+      "--dataset",
+      "scannetppv2",
+      "--data-root",
+      "/home/asher/develop/code/dl/loopmap-ggml/cpp_ggml/data/map-anything-benchmarking/scannetppv2",
+      "--metadata-dir",
+      "/home/asher/develop/code/dl/loopmap-ggml/cpp_ggml/data/map-anything-benchmarking/metadata",
+      "--arms",
+      "torch,cpp-cuda,cpp-vulkan",
+      "--cpp-fast",
+      "--host-offload-above-patches",
+      "65536",
+      "--views",
+      "2,4,8,16,24,32",
+      "--no-adaptive",
+      "--max-steps",
+      "4",
+      "--out",
+      "cpp_ggml/benchmarks/results/bench_tdx_scannetpp_fixed4.md"
+    ],
+    "cwd": "/home/asher/develop/code/dl/loopmap-ggml",
+    "python": {
+      "executable": "/home/asher/anaconda3/envs/python3.13/bin/python",
+      "version": "3.13.9",
+      "torch": "2.7.1+cu126"
+    },
+    "repo_git": {
+      "head": "b64d4a073432a42e86affbedd3b94d18db31d153",
+      "dirty": true
+    },
+    "ggml_git": {
+      "head": "4b326040f9303c302abf1ab9703261be2286b167",
+      "dirty": true
+    },
+    "gguf": {
+      "path": "/home/asher/develop/code/dl/loopmap-ggml/cpp_ggml/models/gguf/loopmap-f16.gguf",
+      "sha256": "952a30a1f5ad288e00292707ffc5d018c8f18eb37539b7ecb89ba9b5f5aab3d7"
+    },
+    "cpp_binaries": {
+      "cpp-cuda": {
+        "path": "/home/asher/develop/code/dl/loopmap-ggml/cpp_ggml/build-cuda/bin/loopmap-cli",
+        "device": "cuda",
+        "sha256": "d29bef95d7c76fdfc1a596420c8e17ac2ebe072e59decc1da39a9c20f4258a88"
+      },
+      "cpp-vulkan": {
+        "path": "/home/asher/develop/code/dl/loopmap-ggml/cpp_ggml/build-vulkan/bin/loopmap-cli",
+        "device": "vulkan",
+        "sha256": "16cf32fc017772ae408d8becaf235e556fed99f0404916ef5da795cca74f9e16"
+      }
+    },
+    "env": {},
+    "control_arms": {
+      "cuda_me_fa_f32acc": true,
+      "vk_me_fa_acc32": true
+    }
+  },
+  "final": {
+    "torch": {
+      "pose_auc_1": 90.90085765488992,
+      "pose_auc_5": 95.353182951535,
+      "pose_auc_30": 99.04034530673732,
+      "pose_ate_rmse": 0.0026343108850559274,
+      "ray_dirs_err_deg": 0.11053137111270593,
+      "depth_abs_rel": 0.011036946283032497,
+      "depth_inlier_thres_103": 0.9344284534454346,
+      "pointmaps_abs_rel": 0.015019283474733433,
+      "pointmaps_inlier_thres_103": 0.93555815021197
+    },
+    "cpp-cuda": {
+      "pose_auc_1": 90.62989770475745,
+      "pose_auc_5": 95.31741857565844,
+      "pose_auc_30": 99.12496428756948,
+      "pose_ate_rmse": 0.0026490543527690393,
+      "ray_dirs_err_deg": 0.11060471810762668,
+      "depth_abs_rel": 0.010992019592473904,
+      "depth_inlier_thres_103": 0.9332982997099558,
+      "pointmaps_abs_rel": 0.015220326371490955,
+      "pointmaps_inlier_thres_103": 0.9347431063652039
+    },
+    "cpp-vulkan": {
+      "pose_auc_1": 90.2090429439658,
+      "pose_auc_5": 95.35229524254771,
+      "pose_auc_30": 99.13278994783202,
+      "pose_ate_rmse": 0.0026725694261300922,
+      "ray_dirs_err_deg": 0.11400598510065013,
+      "depth_abs_rel": 0.01105384419982632,
+      "depth_inlier_thres_103": 0.9317992627620697,
+      "pointmaps_abs_rel": 0.015235135021309057,
+      "pointmaps_inlier_thres_103": 0.9339920183022817
+    }
+  },
+  "kstop_final": {
+    "torch": {
+      "mean": 4.0,
+      "median": 4.0,
+      "min": 4,
+      "max": 4,
+      "n": 6
+    },
+    "cpp-cuda": {
+      "mean": 4.0,
+      "median": 4.0,
+      "min": 4,
+      "max": 4,
+      "n": 6,
+      "equal_vs_torch": 6,
+      "n_vs_torch": 6,
+      "diff_hist": {
+        "0": 6
+      }
+    },
+    "cpp-vulkan": {
+      "mean": 4.0,
+      "median": 4.0,
+      "min": 4,
+      "max": 4,
+      "n": 6,
+      "equal_vs_torch": 6,
+      "n_vs_torch": 6,
+      "diff_hist": {
+        "0": 6
+      }
+    }
+  },
+  "failures": {
+    "2": {
+      "torch": 0,
+      "cpp-cuda": 0,
+      "cpp-vulkan": 0
+    },
+    "4": {
+      "torch": 0,
+      "cpp-cuda": 0,
+      "cpp-vulkan": 0
+    },
+    "8": {
+      "torch": 0,
+      "cpp-cuda": 0,
+      "cpp-vulkan": 0
+    },
+    "16": {
+      "torch": 0,
+      "cpp-cuda": 0,
+      "cpp-vulkan": 0
+    },
+    "24": {
+      "torch": 0,
+      "cpp-cuda": 0,
+      "cpp-vulkan": 0
+    },
+    "32": {
+      "torch": 0,
+      "cpp-cuda": 0,
+      "cpp-vulkan": 0
+    }
+  },
+  "per_view": {
+    "2": {
+      "scenes": [
+        "95b9971d01"
+      ],
+      "sets": 1,
+      "schedule": "plain",
+      "rows": [
+        {
+          "set": 0,
+          "scene": "95b9971d01",
+          "instances": [
+            "images/02dd3b53_DSC00754",
+            "images/02dd3b53_DSC00553"
+          ],
+          "metrics": {
+            "torch": {
+              "pointmaps_abs_rel": 0.019711090251803398,
+              "pointmaps_inlier_thres_103": 0.9025784730911255,
+              "depth_abs_rel": 0.01975124515593052,
+              "depth_inlier_thres_103": 0.8724700212478638,
+              "ray_dirs_err_deg": 0.20944304764270782,
+              "pose_ate_rmse": 0.0043611966088484945,
+              "pose_auc_1": 100.0,
+              "pose_auc_5": 100.0,
+              "pose_auc_30": 100.0
+            },
+            "cpp-cuda": {
+              "pointmaps_abs_rel": 0.01986328512430191,
+              "pointmaps_inlier_thres_103": 0.9049831628799438,
+              "depth_abs_rel": 0.019362585619091988,
+              "depth_inlier_thres_103": 0.8729328513145447,
+              "ray_dirs_err_deg": 0.20414000749588013,
+              "pose_ate_rmse": 0.00418720603559505,
+              "pose_auc_1": 100.0,
+              "pose_auc_5": 100.0,
+              "pose_auc_30": 100.0
+            },
+            "cpp-vulkan": {
+              "pointmaps_abs_rel": 0.01978836953639984,
+              "pointmaps_inlier_thres_103": 0.905089259147644,
+              "depth_abs_rel": 0.019601864740252495,
+              "depth_inlier_thres_103": 0.8694541454315186,
+              "ray_dirs_err_deg": 0.22238094359636307,
+              "pose_ate_rmse": 0.004387725635673594,
+              "pose_auc_1": 100.0,
+              "pose_auc_5": 100.0,
+              "pose_auc_30": 100.0
+            }
+          },
+          "kstop": {
+            "torch": 4,
+            "cpp-cuda": 4,
+            "cpp-vulkan": 4
+          },
+          "signals": {
+            "torch": [
+              0.7269960641860962,
+              0.2630560100078583,
+              0.12892699241638184
+            ],
+            "cpp-cuda": [
+              0.729144692,
+              0.259282708,
+              0.120555848
+            ],
+            "cpp-vulkan": [
+              0.728368878,
+              0.258984745,
+              0.121592559
+            ]
+          },
+          "error": {},
+          "stop_steps": {
+            "cpp-cuda": [
+              4
+            ],
+            "cpp-vulkan": [
+              4
+            ],
+            "torch": [
+              4
+            ]
+          }
+        }
+      ]
+    },
+    "4": {
+      "scenes": [
+        "95b9971d01"
+      ],
+      "sets": 1,
+      "schedule": "plain",
+      "rows": [
+        {
+          "set": 0,
+          "scene": "95b9971d01",
+          "instances": [
+            "images/02dd3b53_DSC00754",
+            "images/02dd3b53_DSC00553",
+            "images/02dd3b53_DSC00481",
+            "images/02dd3b53_DSC00461"
+          ],
+          "metrics": {
+            "torch": {
+              "pointmaps_abs_rel": 0.01665893942117691,
+              "pointmaps_inlier_thres_103": 0.9343833923339844,
+              "depth_abs_rel": 0.01134314015507698,
+              "depth_inlier_thres_103": 0.9285895824432373,
+              "ray_dirs_err_deg": 0.08953817188739777,
+              "pose_ate_rmse": 0.0022762795074212365,
+              "pose_auc_1": 83.33333333333334,
+              "pose_auc_5": 83.33333333333334,
+              "pose_auc_30": 96.11111111111111
+            },
+            "cpp-cuda": {
+              "pointmaps_abs_rel": 0.016999568790197372,
+              "pointmaps_inlier_thres_103": 0.9346281290054321,
+              "depth_abs_rel": 0.01148259174078703,
+              "depth_inlier_thres_103": 0.9288041591644287,
+              "ray_dirs_err_deg": 0.08926302194595337,
+              "pose_ate_rmse": 0.002343426367216888,
+              "pose_auc_1": 83.33333333333334,
+              "pose_auc_5": 83.33333333333334,
+              "pose_auc_30": 96.66666666666667
+            },
+            "cpp-vulkan": {
+              "pointmaps_abs_rel": 0.01693960465490818,
+              "pointmaps_inlier_thres_103": 0.9351164698600769,
+              "depth_abs_rel": 0.011438634246587753,
+              "depth_inlier_thres_103": 0.9288265705108643,
+              "ray_dirs_err_deg": 0.0895879790186882,
+              "pose_ate_rmse": 0.0023062065149805806,
+              "pose_auc_1": 83.33333333333334,
+              "pose_auc_5": 83.33333333333334,
+              "pose_auc_30": 96.66666666666667
+            }
+          },
+          "kstop": {
+            "torch": 4,
+            "cpp-cuda": 4,
+            "cpp-vulkan": 4
+          },
+          "signals": {
+            "torch": [
+              0.7148348689079285,
+              0.25352463126182556,
+              0.13072322309017181
+            ],
+            "cpp-cuda": [
+              0.717363596,
+              0.246778786,
+              0.120611116
+            ],
+            "cpp-vulkan": [
+              0.715917647,
+              0.248099908,
+              0.123756312
+            ]
+          },
+          "error": {},
+          "stop_steps": {
+            "cpp-cuda": [
+              4
+            ],
+            "cpp-vulkan": [
+              4
+            ],
+            "torch": [
+              4
+            ]
+          }
+        }
+      ]
+    },
+    "8": {
+      "scenes": [
+        "95b9971d01"
+      ],
+      "sets": 1,
+      "schedule": "plain",
+      "rows": [
+        {
+          "set": 0,
+          "scene": "95b9971d01",
+          "instances": [
+            "images/02dd3b53_DSC00754",
+            "images/02dd3b53_DSC00553",
+            "images/02dd3b53_DSC00481",
+            "images/02dd3b53_DSC00461",
+            "images/02dd3b53_DSC00310",
+            "images/02dd3b53_DSC00559",
+            "images/02dd3b53_DSC00526",
+            "images/02dd3b53_DSC00786"
+          ],
+          "metrics": {
+            "torch": {
+              "pointmaps_abs_rel": 0.015321705490350723,
+              "pointmaps_inlier_thres_103": 0.9229375720024109,
+              "depth_abs_rel": 0.010391048155725002,
+              "depth_inlier_thres_103": 0.9261379241943359,
+              "ray_dirs_err_deg": 0.09168638754636049,
+              "pose_ate_rmse": 0.002925844457899557,
+              "pose_auc_1": 85.71428571428571,
+              "pose_auc_5": 95.0,
+              "pose_auc_30": 99.16666666666667
+            },
+            "cpp-cuda": {
+              "pointmaps_abs_rel": 0.015542447566986084,
+              "pointmaps_inlier_thres_103": 0.9179152250289917,
+              "depth_abs_rel": 0.010324029251933098,
+              "depth_inlier_thres_103": 0.9218014478683472,
+              "ray_dirs_err_deg": 0.09486380405724049,
+              "pose_ate_rmse": 0.002825253696220961,
+              "pose_auc_1": 85.71428571428571,
+              "pose_auc_5": 95.0,
+              "pose_auc_30": 99.16666666666667
+            },
+            "cpp-vulkan": {
+              "pointmaps_abs_rel": 0.0156319048255682,
+              "pointmaps_inlier_thres_103": 0.916721761226654,
+              "depth_abs_rel": 0.010375836864113808,
+              "depth_inlier_thres_103": 0.9221312999725342,
+              "ray_dirs_err_deg": 0.09253145288676023,
+              "pose_ate_rmse": 0.0028279375880037256,
+              "pose_auc_1": 85.71428571428571,
+              "pose_auc_5": 95.71428571428571,
+              "pose_auc_30": 99.28571428571428
+            }
+          },
+          "kstop": {
+            "torch": 4,
+            "cpp-cuda": 4,
+            "cpp-vulkan": 4
+          },
+          "signals": {
+            "torch": [
+              0.7570594549179077,
+              0.26937538385391235,
+              0.1313088983297348
+            ],
+            "cpp-cuda": [
+              0.762382269,
+              0.271973491,
+              0.121919326
+            ],
+            "cpp-vulkan": [
+              0.761225283,
+              0.2703982,
+              0.122360028
+            ]
+          },
+          "error": {},
+          "stop_steps": {
+            "cpp-cuda": [
+              4
+            ],
+            "cpp-vulkan": [
+              4
+            ],
+            "torch": [
+              4
+            ]
+          }
+        }
+      ]
+    },
+    "16": {
+      "scenes": [
+        "95b9971d01"
+      ],
+      "sets": 1,
+      "schedule": "memory-efficient",
+      "rows": [
+        {
+          "set": 0,
+          "scene": "95b9971d01",
+          "instances": [
+            "images/02dd3b53_DSC00754",
+            "images/02dd3b53_DSC00553",
+            "images/02dd3b53_DSC00481",
+            "images/02dd3b53_DSC00461",
+            "images/02dd3b53_DSC00310",
+            "images/02dd3b53_DSC00559",
+            "images/02dd3b53_DSC00526",
+            "images/02dd3b53_DSC00786",
+            "images/02dd3b53_DSC00453",
+            "images/02dd3b53_DSC00406",
+            "images/02dd3b53_DSC00394",
+            "images/02dd3b53_DSC00382",
+            "images/02dd3b53_DSC00364",
+            "images/02dd3b53_DSC00507",
+            "images/02dd3b53_DSC00491",
+            "images/02dd3b53_DSC00531"
+          ],
+          "metrics": {
+            "torch": {
+              "pointmaps_abs_rel": 0.012888217344880104,
+              "pointmaps_inlier_thres_103": 0.9498609900474548,
+              "depth_abs_rel": 0.008363962173461914,
+              "depth_inlier_thres_103": 0.9523081183433533,
+              "ray_dirs_err_deg": 0.09242376405745745,
+              "pose_ate_rmse": 0.001840928017940902,
+              "pose_auc_1": 94.16666666666667,
+              "pose_auc_5": 98.5,
+              "pose_auc_30": 99.75
+            },
+            "cpp-cuda": {
+              "pointmaps_abs_rel": 0.013048170134425163,
+              "pointmaps_inlier_thres_103": 0.9482506513595581,
+              "depth_abs_rel": 0.00840148888528347,
+              "depth_inlier_thres_103": 0.9498920440673828,
+              "ray_dirs_err_deg": 0.09447549423202872,
+              "pose_ate_rmse": 0.001845216849856316,
+              "pose_auc_1": 92.5,
+              "pose_auc_5": 98.33333333333334,
+              "pose_auc_30": 99.72222222222221
+            },
+            "cpp-vulkan": {
+              "pointmaps_abs_rel": 0.013112640008330345,
+              "pointmaps_inlier_thres_103": 0.9473401308059692,
+              "depth_abs_rel": 0.008459266275167465,
+              "depth_inlier_thres_103": 0.9480561017990112,
+              "ray_dirs_err_deg": 0.09642978617921472,
+              "pose_ate_rmse": 0.0019220072298482853,
+              "pose_auc_1": 91.66666666666666,
+              "pose_auc_5": 98.16666666666667,
+              "pose_auc_30": 99.69444444444444
+            }
+          },
+          "kstop": {
+            "torch": 4,
+            "cpp-cuda": 4,
+            "cpp-vulkan": 4
+          },
+          "signals": {
+            "torch": [
+              0.9006130695343018,
+              0.4392765164375305,
+              0.2816205322742462
+            ],
+            "cpp-cuda": [
+              0.898328364,
+              0.43234545,
+              0.273778528
+            ],
+            "cpp-vulkan": [
+              0.899487257,
+              0.434154451,
+              0.275299489
+            ]
+          },
+          "error": {},
+          "stop_steps": {
+            "cpp-cuda": [
+              4
+            ],
+            "cpp-vulkan": [
+              4
+            ],
+            "torch": [
+              4
+            ]
+          }
+        }
+      ]
+    },
+    "24": {
+      "scenes": [
+        "95b9971d01"
+      ],
+      "sets": 1,
+      "schedule": "memory-efficient",
+      "rows": [
+        {
+          "set": 0,
+          "scene": "95b9971d01",
+          "instances": [
+            "images/02dd3b53_DSC00754",
+            "images/02dd3b53_DSC00553",
+            "images/02dd3b53_DSC00481",
+            "images/02dd3b53_DSC00461",
+            "images/02dd3b53_DSC00310",
+            "images/02dd3b53_DSC00559",
+            "images/02dd3b53_DSC00526",
+            "images/02dd3b53_DSC00786",
+            "images/02dd3b53_DSC00453",
+            "images/02dd3b53_DSC00406",
+            "images/02dd3b53_DSC00394",
+            "images/02dd3b53_DSC00382",
+            "images/02dd3b53_DSC00364",
+            "images/02dd3b53_DSC00507",
+            "images/02dd3b53_DSC00491",
+            "images/02dd3b53_DSC00531",
+            "images/02dd3b53_DSC00547",
+            "images/02dd3b53_DSC00693",
+            "images/02dd3b53_DSC00279",
+            "images/02dd3b53_DSC00479",
+            "images/02dd3b53_DSC00781",
+            "images/02dd3b53_DSC00288",
+            "images/02dd3b53_DSC00573",
+            "images/02dd3b53_DSC00329"
+          ],
+          "metrics": {
+            "torch": {
+              "pointmaps_abs_rel": 0.012295476160943508,
+              "pointmaps_inlier_thres_103": 0.9535402655601501,
+              "depth_abs_rel": 0.008363901637494564,
+              "depth_inlier_thres_103": 0.9655789732933044,
+              "ray_dirs_err_deg": 0.08900700757900874,
+              "pose_ate_rmse": 0.002034669618777423,
+              "pose_auc_1": 91.66666666666666,
+              "pose_auc_5": 97.82608695652172,
+              "pose_auc_30": 99.63768115942028
+            },
+            "cpp-cuda": {
+              "pointmaps_abs_rel": 0.012563914060592651,
+              "pointmaps_inlier_thres_103": 0.9528579711914062,
+              "depth_abs_rel": 0.008409092202782631,
+              "depth_inlier_thres_103": 0.9659479260444641,
+              "ray_dirs_err_deg": 0.0896267316614588,
+              "pose_ate_rmse": 0.002198747332359647,
+              "pose_auc_1": 91.30434782608695,
+              "pose_auc_5": 97.53623188405797,
+              "pose_auc_30": 99.57729468599034
+            },
+            "cpp-vulkan": {
+              "pointmaps_abs_rel": 0.012755170464515686,
+              "pointmaps_inlier_thres_103": 0.9493681788444519,
+              "depth_abs_rel": 0.008438029326498508,
+              "depth_inlier_thres_103": 0.9631951451301575,
+              "ray_dirs_err_deg": 0.09059617606302102,
+              "pose_ate_rmse": 0.0021212427293924763,
+              "pose_auc_1": 90.21739130434783,
+              "pose_auc_5": 97.31884057971016,
+              "pose_auc_30": 99.55314009661836
+            }
+          },
+          "kstop": {
+            "torch": 4,
+            "cpp-cuda": 4,
+            "cpp-vulkan": 4
+          },
+          "signals": {
+            "torch": [
+              1.266936182975769,
+              0.8490777015686035,
+              0.7282592058181763
+            ],
+            "cpp-cuda": [
+              1.26424527,
+              0.844396949,
+              0.723089337
+            ],
+            "cpp-vulkan": [
+              1.26516521,
+              0.846000493,
+              0.726121306
+            ]
+          },
+          "error": {},
+          "stop_steps": {
+            "cpp-cuda": [
+              4
+            ],
+            "cpp-vulkan": [
+              4
+            ],
+            "torch": [
+              4
+            ]
+          }
+        }
+      ]
+    },
+    "32": {
+      "scenes": [
+        "95b9971d01"
+      ],
+      "sets": 1,
+      "schedule": "memory-efficient",
+      "rows": [
+        {
+          "set": 0,
+          "scene": "95b9971d01",
+          "instances": [
+            "images/02dd3b53_DSC00754",
+            "images/02dd3b53_DSC00553",
+            "images/02dd3b53_DSC00481",
+            "images/02dd3b53_DSC00461",
+            "images/02dd3b53_DSC00310",
+            "images/02dd3b53_DSC00559",
+            "images/02dd3b53_DSC00526",
+            "images/02dd3b53_DSC00786",
+            "images/02dd3b53_DSC00453",
+            "images/02dd3b53_DSC00406",
+            "images/02dd3b53_DSC00394",
+            "images/02dd3b53_DSC00382",
+            "images/02dd3b53_DSC00364",
+            "images/02dd3b53_DSC00507",
+            "images/02dd3b53_DSC00491",
+            "images/02dd3b53_DSC00531",
+            "images/02dd3b53_DSC00547",
+            "images/02dd3b53_DSC00693",
+            "images/02dd3b53_DSC00279",
+            "images/02dd3b53_DSC00479",
+            "images/02dd3b53_DSC00781",
+            "images/02dd3b53_DSC00288",
+            "images/02dd3b53_DSC00573",
+            "images/02dd3b53_DSC00329",
+            "images/02dd3b53_DSC00572",
+            "images/02dd3b53_DSC00717",
+            "images/02dd3b53_DSC00521",
+            "images/02dd3b53_DSC00661",
+            "images/02dd3b53_DSC00611",
+            "images/02dd3b53_DSC00610",
+            "images/02dd3b53_DSC00432",
+            "images/02dd3b53_DSC00351"
+          ],
+          "metrics": {
+            "torch": {
+              "pointmaps_abs_rel": 0.013240272179245949,
+              "pointmaps_inlier_thres_103": 0.9500482082366943,
+              "depth_abs_rel": 0.008008380420506,
+              "depth_inlier_thres_103": 0.9614861011505127,
+              "ray_dirs_err_deg": 0.09108984796330333,
+              "pose_ate_rmse": 0.0023669470994479515,
+              "pose_auc_1": 90.5241935483871,
+              "pose_auc_5": 97.45967741935486,
+              "pose_auc_30": 99.57661290322582
+            },
+            "cpp-cuda": {
+              "pointmaps_abs_rel": 0.01330457255244255,
+              "pointmaps_inlier_thres_103": 0.9498234987258911,
+              "depth_abs_rel": 0.00797232985496521,
+              "depth_inlier_thres_103": 0.9604113698005676,
+              "ray_dirs_err_deg": 0.0912592492531985,
+              "pose_ate_rmse": 0.0024944758353653727,
+              "pose_auc_1": 90.92741935483872,
+              "pose_auc_5": 97.7016129032258,
+              "pose_auc_30": 99.61693548387096
+            },
+            "cpp-vulkan": {
+              "pointmaps_abs_rel": 0.013183120638132095,
+              "pointmaps_inlier_thres_103": 0.950316309928894,
+              "depth_abs_rel": 0.00800943374633789,
+              "depth_inlier_thres_103": 0.9591323137283325,
+              "ray_dirs_err_deg": 0.0925095728598535,
+              "pose_ate_rmse": 0.0024702968588818887,
+              "pose_auc_1": 90.32258064516128,
+              "pose_auc_5": 97.58064516129032,
+              "pose_auc_30": 99.59677419354838
+            }
+          },
+          "kstop": {
+            "torch": 4,
+            "cpp-cuda": 4,
+            "cpp-vulkan": 4
+          },
+          "signals": {
+            "torch": [
+              1.5090866088867188,
+              1.2043744325637817,
+              1.1313977241516113
+            ],
+            "cpp-cuda": [
+              1.50695956,
+              1.20190811,
+              1.13029635
+            ],
+            "cpp-vulkan": [
+              1.50997829,
+              1.20639324,
+              1.13329041
+            ]
+          },
+          "error": {},
+          "stop_steps": {
+            "cpp-cuda": [
+              4
+            ],
+            "cpp-vulkan": [
+              4
+            ],
+            "torch": [
+              4
+            ]
+          }
+        }
+      ]
+    }
+  }
+}

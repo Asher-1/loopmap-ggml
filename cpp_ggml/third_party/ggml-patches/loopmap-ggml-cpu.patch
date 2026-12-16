@@ -1,0 +1,365 @@
+loopmap ggml patch rollup: CPU backend
+======================================
+
+Regenerated as ONE `git diff HEAD -- src/ggml-cpu/` against pristine ggml
+v1.2.0 (4b326040f9303c302abf1ab9703261be2286b167). Applying this single file
+is byte-identical to applying the former per-lever patches in ascending order
+(verified by scripts/verify_ggml_patch_stack.sh: pristine export + replay ==
+live worktree, reverse-apply returns to pristine).
+
+Subsumed per-lever patches and their same-binary control arms:
+
+    0007-ggml-cpu-im2col-row-split.patch          LOOPMAP_NO_CPU_IM2COL_ROWSPLIT
+    0008-ggml-cpu-perf-logger.patch               LOOPMAP_CPU_PERF_LOGGER
+                                                 LOOPMAP_CPU_PERF_MAX
+
+Every control arm above is still read from the source, so the per-lever
+same-binary A/B in scripts/bench_patches.py is unaffected by the rollup: the
+knobs live in the code, not in the file layout. The former per-lever files
+were folded into this rollup and removed from the tree.
+
+Per-lever semantics, bit-exactness and measured gains:
+benchmarks/results/patches.md
+diff --git a/src/ggml-cpu/ggml-cpu.c b/src/ggml-cpu/ggml-cpu.c
+index 56943f0..60c3881 100644
+--- a/src/ggml-cpu/ggml-cpu.c
++++ b/src/ggml-cpu/ggml-cpu.c
+@@ -3255,6 +3255,53 @@ static int ggml_cpu_try_fuse_ops(
+     return 0;
+ }
+ 
++// ---------------- per-node CPU perf logger (loopmap patch 0008) ----------------
++//
++// WHY: perf attributes the CPU compute phase to SYMBOLS (tinyBLAS gemm_bloc,
++// im2col, ...), so the per-SHAPE cost of a node ON THE REAL GRAPH cannot be
++// read off any profile, and a sum of isolated microbench nodes does not have
++// to reconcile with the profile (pitfall #66). This logger records the
++// wall-clock of every node as the real graph computes it. The threadpool
++// already synchronizes on a barrier after every node, so on thread 0 the
++// interval [before ggml_compute_forward, after that barrier] IS the node's
++// cost -- no extra synchronization is introduced and no math is touched, so
++// the outputs stay bit-identical.
++//
++// Control arm: LOOPMAP_CPU_PERF_LOGGER is read on EVERY ggml_graph_compute
++// call (never cached in a static), so an A/B can flip it inside one process.
++// getenv() != NULL counts as SET even for an empty string (pitfall #30c), so
++// the "off" arm must UNSET it.
++
++#define LOOPMAP_CPU_PERF_MAX 32768
++
++struct loopmap_cpu_perf_rec {
++    int      node_n;   // first node of the (possibly fused) group
++    int      n_fused;  // 0 = single node, >0 = ggml_cpu_try_fuse_ops consumed n_fused more
++    int      op;
++    int      type;
++    int      n_dims;
++    int64_t  ne[GGML_MAX_DIMS];
++    double   us;
++};
++
++static struct loopmap_cpu_perf_rec g_loopmap_cpu_perf[LOOPMAP_CPU_PERF_MAX];
++static int g_loopmap_cpu_perf_n  = 0;
++static int g_loopmap_cpu_perf_on = 0;  // written by ggml_graph_compute before the threads start
++
++static void loopmap_cpu_perf_dump(void) {
++    for (int i = 0; i < g_loopmap_cpu_perf_n; i++) {
++        const struct loopmap_cpu_perf_rec * r = &g_loopmap_cpu_perf[i];
++        fprintf(stderr,
++                "CPU_PERF %d %d %s %s %d %" PRId64 " %" PRId64 " %" PRId64 " %" PRId64 " %.3f\n",
++                r->node_n, r->n_fused,
++                ggml_op_name((enum ggml_op) r->op),
++                ggml_type_name((enum ggml_type) r->type),
++                r->n_dims, r->ne[0], r->ne[1], r->ne[2], r->ne[3], r->us);
++    }
++    fprintf(stderr, "CPU_PERF_TOTAL %d nodes\n", g_loopmap_cpu_perf_n);
++    g_loopmap_cpu_perf_n = 0;
++}
++
+ static thread_ret_t ggml_graph_compute_thread(void * data) {
+     struct ggml_compute_state * state = (struct ggml_compute_state *) data;
+     struct ggml_threadpool    * tp    = state->threadpool;
+@@ -3283,6 +3330,10 @@ static thread_ret_t ggml_graph_compute_thread(void * data) {
+     GGML_PRINT_DEBUG("thread #%d compute-start cplan %p last-graph %d\n", state->ith, (const void *)cplan, state->last_graph);
+ #endif
+ 
++    const int perf_on = (state->ith == 0) && g_loopmap_cpu_perf_on;
++    int       perf_pending    = -1;   // record whose end is not final yet (last node)
++    int64_t   perf_pending_t0 = 0;
++
+     for (int node_n = 0; node_n < cgraph->n_nodes && atomic_load_explicit(&tp->abort, memory_order_relaxed) != node_n; node_n++) {
+         struct ggml_tensor * node = cgraph->nodes[node_n];
+ 
+@@ -3295,6 +3346,9 @@ static thread_ret_t ggml_graph_compute_thread(void * data) {
+             continue;
+         }
+ 
++        const int     perf_first = node_n;
++        const int64_t perf_t0    = perf_on ? ggml_time_us() : 0;
++
+         // TODO: move fused-op detection into ggml_graph_plan so fusion decisions are made once at planning time
+         // Try fused ops, fall back to normal compute
+         const int n_fused = ggml_cpu_try_fuse_ops(cgraph, node_n, &params, cplan);
+@@ -3310,9 +3364,33 @@ static thread_ret_t ggml_graph_compute_thread(void * data) {
+             tp->ec    = GGML_STATUS_ABORTED;
+         }
+ 
+-        if (node_n + 1 < cgraph->n_nodes) {
++        const int perf_barrier = (node_n + 1 < cgraph->n_nodes);
++
++        if (perf_barrier) {
+             ggml_barrier(state->threadpool);
+         }
++
++        if (perf_on) {
++            const int64_t perf_t1 = perf_barrier ? ggml_time_us() : 0;
++            if (g_loopmap_cpu_perf_n < LOOPMAP_CPU_PERF_MAX) {
++                struct loopmap_cpu_perf_rec * r = &g_loopmap_cpu_perf[g_loopmap_cpu_perf_n++];
++                r->node_n  = perf_first;
++                r->n_fused = n_fused;
++                r->op      = (int) node->op;
++                r->type    = (int) node->type;
++                r->n_dims  = ggml_n_dims(node);
++                for (int d = 0; d < GGML_MAX_DIMS; d++) {
++                    r->ne[d] = node->ne[d];
++                }
++                r->us = (double) (perf_t1 - perf_t0);
++                if (!perf_barrier) {
++                    // the LAST node has no in-loop barrier; its end is the
++                    // final barrier below, so keep it open until then
++                    perf_pending    = g_loopmap_cpu_perf_n - 1;
++                    perf_pending_t0 = perf_t0;
++                }
++            }
++        }
+     }
+ 
+ #ifdef GGML_USE_OPENMP
+@@ -3323,6 +3401,10 @@ static thread_ret_t ggml_graph_compute_thread(void * data) {
+ 
+     ggml_barrier(state->threadpool);
+ 
++    if (perf_on && perf_pending >= 0) {
++        g_loopmap_cpu_perf[perf_pending].us = (double) (ggml_time_us() - perf_pending_t0);
++    }
++
+ #ifdef GGML_USE_CPU_RISCV64_SPACEMIT
+     ggml_backend_cpu_riscv64_spacemit_clear_numa_thread_affinity_threaded(state->ith);
+ #endif
+@@ -3548,6 +3630,10 @@ struct ggml_threadpool * ggml_threadpool_new(struct ggml_threadpool_params * tpp
+ enum ggml_status ggml_graph_compute(struct ggml_cgraph * cgraph, struct ggml_cplan * cplan) {
+     ggml_cpu_init();
+ 
++    // loopmap patch 0008: the logger switch is read on EVERY call, never cached
++    g_loopmap_cpu_perf_on = getenv("LOOPMAP_CPU_PERF_LOGGER") != NULL;
++    g_loopmap_cpu_perf_n  = 0;
++
+     GGML_ASSERT(cplan);
+     GGML_ASSERT(cplan->n_threads > 0);
+     GGML_ASSERT(cplan->work_size == 0 || cplan->work_data != NULL);
+@@ -3613,6 +3699,10 @@ enum ggml_status ggml_graph_compute(struct ggml_cgraph * cgraph, struct ggml_cpl
+     // don't leave affinity set on the main thread
+     clear_numa_thread_affinity();
+ 
++    if (g_loopmap_cpu_perf_on) {
++        loopmap_cpu_perf_dump();
++    }
++
+     enum ggml_status ret = threadpool->ec;
+ 
+     if (disposable_threadpool) {
+diff --git a/src/ggml-cpu/ops.cpp b/src/ggml-cpu/ops.cpp
+index d960e94..986b41c 100644
+--- a/src/ggml-cpu/ops.cpp
++++ b/src/ggml-cpu/ops.cpp
+@@ -6896,24 +6896,80 @@ static void ggml_compute_forward_im2col_f32(
+     {
+         float * const wdata = (float *) dst->data;
+ 
+-        for (int64_t in = 0; in < N; in++) {
+-            for (int64_t ioh = 0; ioh < OH; ioh++) { // 1
+-                for (int64_t iow = 0; iow < OW; iow++) {
+-                    for (int64_t iic = ith; iic < IC; iic += nth) {
+-
+-                        // micro kernel
++        // loopmap patch 0007: parallelise over the OUTPUT rows (in*OH + ioh),
++        // not over IC.
++        //
++        // Upstream split IC (`for (iic = ith; iic < IC; iic += nth)`) and left
++        // the in/ioh/iow nests serial, so every thread walked the whole
++        // N*OH*OW space and handled only IC/nth of each output pixel. Two costs
++        // follow: the outer loop overhead is paid nth times, and the writes
++        // land at `dst_data + iic*(KH*KW)` — nth separate runs only KH*KW*4
++        // bytes apart, so neighbouring threads write into the same cache lines
++        // (false sharing). Measured on the moge3 ConvStack shapes at 32
++        // threads: 16.3-48.4 GB/s of dst traffic, far below this box's DRAM
++        // rate, 421.4 ms weighted over the real 4/14/14/14 node counts.
++        //
++        // Splitting the output rows gives each thread a contiguous slice of dst
++        // and leaves the inner IC loop whole, which is also the loop the
++        // hardware prefetcher can follow. Every dst element's value is a pure
++        // function of (in, ioh, iow, iic, ikh, ikw), so the result is
++        // BIT-EXACT for any thread count.
++        //
++        // CONTROL ARM: LOOPMAP_NO_CPU_IM2COL_ROWSPLIT=1 restores the upstream
++        // IC split verbatim, so the lever can be A/B'd inside ONE binary and
++        // ONE process (the caller flips the variable between measurements).
++        // That matters because a patch without a control arm has to be measured
++        // across two different binaries, and such a "before" number is not
++        // reproducible from any landed log. The read is per CALL rather than
++        // `static const` on purpose: a static would force process-level arms.
++        // getenv() != nullptr counts as SET even for an empty string, so the ON
++        // arm must UNSET the variable.
++        const bool row_split = getenv("LOOPMAP_NO_CPU_IM2COL_ROWSPLIT") == nullptr;
++
++        if (row_split) {
++            for (int64_t in = 0; in < N; in++) {
++                for (int64_t ioh = ith; ioh < OH; ioh += nth) {
++                    for (int64_t iow = 0; iow < OW; iow++) {
+                         float * dst_data = wdata + (in*OH*OW + ioh*OW + iow)*(IC*KH*KW); // [IC, KH, KW]
+-                        const float * const src_data = (float *)((char *) src1->data + in*ofs0 + iic*ofs1); // [IH, IW]
++                        for (int64_t iic = 0; iic < IC; iic++) {
++                            const float * const src_data = (float *)((char *) src1->data + in*ofs0 + iic*ofs1); // [IH, IW]
+ 
+-                        for (int64_t ikh = 0; ikh < KH; ikh++) {  // 1
+-                            for (int64_t ikw = 0; ikw < KW; ikw++) {
+-                                const int64_t iiw = iow*s0 + ikw*d0 - p0;
+-                                const int64_t iih = ioh*s1 + ikh*d1 - p1;
++                            for (int64_t ikh = 0; ikh < KH; ikh++) {  // 1
++                                for (int64_t ikw = 0; ikw < KW; ikw++) {
++                                    const int64_t iiw = iow*s0 + ikw*d0 - p0;
++                                    const int64_t iih = ioh*s1 + ikh*d1 - p1;
+ 
+-                                if (iih < 0 || iih >= IH || iiw < 0 || iiw >= IW) {
+-                                    dst_data[iic*(KH*KW) + ikh*KW + ikw] = 0;
+-                                } else {
+-                                    dst_data[iic*(KH*KW) + ikh*KW + ikw] = (src_data[iih*IW + iiw]);
++                                    if (iih < 0 || iih >= IH || iiw < 0 || iiw >= IW) {
++                                        dst_data[iic*(KH*KW) + ikh*KW + ikw] = 0;
++                                    } else {
++                                        dst_data[iic*(KH*KW) + ikh*KW + ikw] = (src_data[iih*IW + iiw]);
++                                    }
++                                }
++                            }
++                        }
++                    }
++                }
++            }
++        } else {
++            for (int64_t in = 0; in < N; in++) {
++                for (int64_t ioh = 0; ioh < OH; ioh++) { // 1
++                    for (int64_t iow = 0; iow < OW; iow++) {
++                        for (int64_t iic = ith; iic < IC; iic += nth) {
++
++                            // micro kernel
++                            float * dst_data = wdata + (in*OH*OW + ioh*OW + iow)*(IC*KH*KW); // [IC, KH, KW]
++                            const float * const src_data = (float *)((char *) src1->data + in*ofs0 + iic*ofs1); // [IH, IW]
++
++                            for (int64_t ikh = 0; ikh < KH; ikh++) {  // 1
++                                for (int64_t ikw = 0; ikw < KW; ikw++) {
++                                    const int64_t iiw = iow*s0 + ikw*d0 - p0;
++                                    const int64_t iih = ioh*s1 + ikh*d1 - p1;
++
++                                    if (iih < 0 || iih >= IH || iiw < 0 || iiw >= IW) {
++                                        dst_data[iic*(KH*KW) + ikh*KW + ikw] = 0;
++                                    } else {
++                                        dst_data[iic*(KH*KW) + ikh*KW + ikw] = (src_data[iih*IW + iiw]);
++                                    }
+                                 }
+                             }
+                         }
+@@ -6972,32 +7028,73 @@ static void ggml_compute_forward_im2col_f16(
+     {
+         ggml_fp16_t * const wdata = (ggml_fp16_t *) dst->data;
+ 
+-        for (int64_t in = 0; in < N; in++) {
+-            for (int64_t ioh = 0; ioh < OH; ioh++) { // 1
+-                for (int64_t iow = 0; iow < OW; iow++) {
+-                    for (int64_t iic = ith; iic < IC; iic += nth) {
++        // Same output-row split as ggml_compute_forward_im2col_f32 above, for
++        // the same reason (IC-split false sharing + nth-times-repeated outer
++        // loop), under the same LOOPMAP_NO_CPU_IM2COL_ROWSPLIT control arm.
++        // Bit-exact for any thread count.
++        const bool row_split = getenv("LOOPMAP_NO_CPU_IM2COL_ROWSPLIT") == nullptr;
+ 
+-                        // micro kernel
++        if (row_split) {
++            for (int64_t in = 0; in < N; in++) {
++                for (int64_t ioh = ith; ioh < OH; ioh += nth) {
++                    for (int64_t iow = 0; iow < OW; iow++) {
+                         ggml_fp16_t * dst_data = wdata + (in*OH*OW + ioh*OW + iow)*(IC*KH*KW); // [IC, KH, KW]
+-                        const float * const src_data_f32 = src1->type == GGML_TYPE_F32
+-                            ? (const float *)((const char *) src1->data + in*ofs0 + iic*ofs1)
+-                            : nullptr; // [IH, IW]
+-                        const ggml_fp16_t * const src_data_f16 = src1->type == GGML_TYPE_F16
+-                            ? (const ggml_fp16_t *)((const char *) src1->data + in*ofs0 + iic*ofs1)
+-                            : nullptr; // [IH, IW]
+-
+-                        for (int64_t ikh = 0; ikh < KH; ikh++) {  // 1
+-                            for (int64_t ikw = 0; ikw < KW; ikw++) {
+-                                const int64_t iiw = iow*s0 + ikw*d0 - p0;
+-                                const int64_t iih = ioh*s1 + ikh*d1 - p1;
++                        for (int64_t iic = 0; iic < IC; iic++) {
++                            const float * const src_data_f32 = src1->type == GGML_TYPE_F32
++                                ? (const float *)((const char *) src1->data + in*ofs0 + iic*ofs1)
++                                : nullptr; // [IH, IW]
++                            const ggml_fp16_t * const src_data_f16 = src1->type == GGML_TYPE_F16
++                                ? (const ggml_fp16_t *)((const char *) src1->data + in*ofs0 + iic*ofs1)
++                                : nullptr; // [IH, IW]
++
++                            for (int64_t ikh = 0; ikh < KH; ikh++) {  // 1
++                                for (int64_t ikw = 0; ikw < KW; ikw++) {
++                                    const int64_t iiw = iow*s0 + ikw*d0 - p0;
++                                    const int64_t iih = ioh*s1 + ikh*d1 - p1;
++
++                                    if (iih < 0 || iih >= IH || iiw < 0 || iiw >= IW) {
++                                        dst_data[iic*(KH*KW) + ikh*KW + ikw] = 0;
++                                    } else {
++                                        if (src_data_f32 != nullptr) {
++                                            dst_data[iic*(KH*KW) + ikh*KW + ikw] = GGML_CPU_FP32_TO_FP16(src_data_f32[iih*IW + iiw]);
++                                        } else {
++                                            dst_data[iic*(KH*KW) + ikh*KW + ikw] = src_data_f16[iih*IW + iiw];
++                                        }
++                                    }
++                                }
++                            }
++                        }
++                    }
++                }
++            }
++        } else {
++            for (int64_t in = 0; in < N; in++) {
++                for (int64_t ioh = 0; ioh < OH; ioh++) { // 1
++                    for (int64_t iow = 0; iow < OW; iow++) {
++                        for (int64_t iic = ith; iic < IC; iic += nth) {
+ 
+-                                if (iih < 0 || iih >= IH || iiw < 0 || iiw >= IW) {
+-                                    dst_data[iic*(KH*KW) + ikh*KW + ikw] = 0;
+-                                } else {
+-                                    if (src_data_f32 != nullptr) {
+-                                        dst_data[iic*(KH*KW) + ikh*KW + ikw] = GGML_CPU_FP32_TO_FP16(src_data_f32[iih*IW + iiw]);
++                            // micro kernel
++                            ggml_fp16_t * dst_data = wdata + (in*OH*OW + ioh*OW + iow)*(IC*KH*KW); // [IC, KH, KW]
++                            const float * const src_data_f32 = src1->type == GGML_TYPE_F32
++                                ? (const float *)((const char *) src1->data + in*ofs0 + iic*ofs1)
++                                : nullptr; // [IH, IW]
++                            const ggml_fp16_t * const src_data_f16 = src1->type == GGML_TYPE_F16
++                                ? (const ggml_fp16_t *)((const char *) src1->data + in*ofs0 + iic*ofs1)
++                                : nullptr; // [IH, IW]
++
++                            for (int64_t ikh = 0; ikh < KH; ikh++) {  // 1
++                                for (int64_t ikw = 0; ikw < KW; ikw++) {
++                                    const int64_t iiw = iow*s0 + ikw*d0 - p0;
++                                    const int64_t iih = ioh*s1 + ikh*d1 - p1;
++
++                                    if (iih < 0 || iih >= IH || iiw < 0 || iiw >= IW) {
++                                        dst_data[iic*(KH*KW) + ikh*KW + ikw] = 0;
+                                     } else {
+-                                        dst_data[iic*(KH*KW) + ikh*KW + ikw] = src_data_f16[iih*IW + iiw];
++                                        if (src_data_f32 != nullptr) {
++                                            dst_data[iic*(KH*KW) + ikh*KW + ikw] = GGML_CPU_FP32_TO_FP16(src_data_f32[iih*IW + iiw]);
++                                        } else {
++                                            dst_data[iic*(KH*KW) + ikh*KW + ikw] = src_data_f16[iih*IW + iiw];
++                                        }
+                                     }
+                                 }
+                             }

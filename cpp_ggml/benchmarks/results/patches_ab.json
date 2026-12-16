@@ -1,0 +1,205 @@
+[
+  {
+    "patch": "0002",
+    "name": "cuda conv_transpose k==s direct gather",
+    "backend": "cuda",
+    "tier": "f16",
+    "env_var": "LOOPMAP_NO_CONVT_KS",
+    "setter": "off",
+    "on_ms": 654.5372,
+    "off_ms": 681.3615,
+    "speedup": 1.040982086274088,
+    "k_stop_on": 11,
+    "k_stop_off": 11,
+    "max_abs_diff": {
+      ".pose_enc.bin": 0.0,
+      ".depth.bin": 0.0,
+      ".c2w.bin": 0.0,
+      ".intrinsics.bin": 0.0,
+      ".points.bin": 0.0
+    },
+    "bit_exact": true,
+    "geometry": {
+      "S": 2,
+      "H": 336,
+      "W": 512
+    },
+    "repeats": 5,
+    "warmup": 2,
+    "f32_accuracy": false
+  },
+  {
+    "patch": "0003",
+    "name": "cuda im2col adjacent-iow tile",
+    "backend": "cuda",
+    "tier": "f16",
+    "env_var": "LOOPMAP_NO_IM2COL_TP4",
+    "setter": "off",
+    "on_ms": 661.1527,
+    "off_ms": 656.0815,
+    "speedup": 0.9923297598270415,
+    "k_stop_on": 11,
+    "k_stop_off": 11,
+    "max_abs_diff": {
+      ".pose_enc.bin": 0.0,
+      ".depth.bin": 0.0,
+      ".c2w.bin": 0.0,
+      ".intrinsics.bin": 0.0,
+      ".points.bin": 0.0
+    },
+    "bit_exact": true,
+    "geometry": {
+      "S": 2,
+      "H": 336,
+      "W": 512
+    },
+    "repeats": 5,
+    "warmup": 2,
+    "f32_accuracy": false
+  },
+  {
+    "patch": "0004",
+    "name": "cuda conv_transpose k==s==2 cuBLAS GEMM",
+    "backend": "cuda",
+    "tier": "f16",
+    "env_var": "LOOPMAP_NO_CONVT_GEMM",
+    "setter": "off",
+    "on_ms": 655.4962,
+    "off_ms": 658.4915,
+    "speedup": 1.004569515429685,
+    "k_stop_on": 11,
+    "k_stop_off": 11,
+    "max_abs_diff": {
+      ".pose_enc.bin": 0.0,
+      ".depth.bin": 0.0,
+      ".c2w.bin": 0.0,
+      ".intrinsics.bin": 0.0,
+      ".points.bin": 0.0
+    },
+    "bit_exact": true,
+    "geometry": {
+      "S": 2,
+      "H": 336,
+      "W": 512
+    },
+    "repeats": 5,
+    "warmup": 2,
+    "f32_accuracy": false
+  },
+  {
+    "patch": "0005",
+    "name": "cuda F16 GEMM FP32 accumulate",
+    "backend": "cuda",
+    "tier": "q8_0",
+    "env_var": "LOOPMAP_F16_GEMM_ACC32",
+    "setter": "on",
+    "on_ms": 312.6463,
+    "off_ms": 311.8797,
+    "speedup": 0.9975480279152512,
+    "k_stop_on": 11,
+    "k_stop_off": 11,
+    "max_abs_diff": {
+      ".pose_enc.bin": 0.0,
+      ".depth.bin": 0.0,
+      ".c2w.bin": 0.0,
+      ".intrinsics.bin": 0.0,
+      ".points.bin": 0.0
+    },
+    "bit_exact": true,
+    "geometry": {
+      "S": 2,
+      "H": 336,
+      "W": 512
+    },
+    "repeats": 5,
+    "warmup": 2,
+    "f32_accuracy": false
+  },
+  {
+    "patch": "0006",
+    "name": "vulkan im2col adjacent-ow tile",
+    "backend": "vulkan",
+    "tier": "f16",
+    "env_var": "LOOPMAP_VK_NO_IM2COL_TP4",
+    "setter": "off",
+    "on_ms": 544.933,
+    "off_ms": 546.8322,
+    "speedup": 1.0034851990978706,
+    "k_stop_on": 11,
+    "k_stop_off": 11,
+    "max_abs_diff": {
+      ".pose_enc.bin": 0.0,
+      ".depth.bin": 0.0,
+      ".c2w.bin": 0.0,
+      ".intrinsics.bin": 0.0,
+      ".points.bin": 0.0
+    },
+    "bit_exact": true,
+    "geometry": {
+      "S": 2,
+      "H": 336,
+      "W": 512
+    },
+    "repeats": 5,
+    "warmup": 2,
+    "f32_accuracy": false
+  },
+  {
+    "patch": "0007",
+    "name": "cpu im2col output-row split",
+    "backend": "cpu",
+    "tier": "f16",
+    "env_var": "LOOPMAP_NO_CPU_IM2COL_ROWSPLIT",
+    "setter": "off",
+    "on_ms": 27339.6293,
+    "off_ms": 27444.0402,
+    "speedup": 1.0038190312990087,
+    "k_stop_on": 11,
+    "k_stop_off": 11,
+    "max_abs_diff": {
+      ".pose_enc.bin": 0.0,
+      ".depth.bin": 0.0,
+      ".c2w.bin": 0.0,
+      ".intrinsics.bin": 0.0,
+      ".points.bin": 0.0
+    },
+    "bit_exact": true,
+    "geometry": {
+      "S": 2,
+      "H": 336,
+      "W": 512
+    },
+    "repeats": 5,
+    "warmup": 2,
+    "f32_accuracy": false
+  },
+  {
+    "patch": "0008",
+    "name": "cpu per-node perf logger",
+    "backend": "cpu",
+    "tier": "f16",
+    "env_var": "LOOPMAP_CPU_PERF_LOGGER",
+    "setter": "on",
+    "on_ms": 36927.8783,
+    "off_ms": 35154.7224,
+    "speedup": 0.9519832716736396,
+    "k_stop_on": 11,
+    "k_stop_off": 11,
+    "max_abs_diff": {
+      ".pose_enc.bin": 0.0,
+      ".depth.bin": 0.0,
+      ".c2w.bin": 0.0,
+      ".intrinsics.bin": 0.0,
+      ".points.bin": 0.0
+    },
+    "bit_exact": true,
+    "geometry": {
+      "S": 2,
+      "H": 336,
+      "W": 512
+    },
+    "repeats": 5,
+    "warmup": 2,
+    "f32_accuracy": false
+  }
+]

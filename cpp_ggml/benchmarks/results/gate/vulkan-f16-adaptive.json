@@ -1,0 +1,79 @@
+{
+  "cell": "vulkan-f16-adaptive",
+  "tier": "f16",
+  "tolerances": {
+    "pose_enc": 0.02,
+    "c2w": 0.05,
+    "intrinsics": 0.0005,
+    "depth": 0.001,
+    "points": 0.1,
+    "signal": 0.01
+  },
+  "rows": [
+    {
+      "metric": "meta.stop_step",
+      "max_rel": "8",
+      "detail": "8",
+      "tol": "exact",
+      "ok": true
+    },
+    {
+      "metric": "meta.stopped",
+      "max_rel": "False",
+      "detail": "False",
+      "tol": "exact",
+      "ok": true
+    },
+    {
+      "metric": "meta.executed_steps",
+      "max_rel": "8",
+      "detail": "8",
+      "tol": "exact",
+      "ok": true
+    },
+    {
+      "metric": "signals",
+      "max_rel": "2.585e-03",
+      "detail": "mean 1.489e-03",
+      "tol": "<=1.0e-02",
+      "ok": true
+    },
+    {
+      "metric": "pass8.pose_enc",
+      "max_rel": "1.850e-03",
+      "detail": "mean 6.508e-04",
+      "tol": "<=2.0e-02",
+      "ok": true
+    },
+    {
+      "metric": "pass8.c2w",
+      "max_rel": "9.287e-03",
+      "detail": "mean 9.233e-04",
+      "tol": "<=5.0e-02",
+      "ok": true
+    },
+    {
+      "metric": "pass8.intrinsics",
+      "max_rel": "1.137e-04",
+      "detail": "mean 2.438e-05",
+      "tol": "<=5.0e-04",
+      "ok": true
+    },
+    {
+      "metric": "pass8.depth",
+      "max_rel": "3.061e-04",
+      "detail": "mean 9.570e-05",
+      "tol": "<=1.0e-03",
+      "ok": true
+    },
+    {
+      "metric": "pass8.points",
+      "max_rel": "2.718e-02",
+      "detail": "mean 3.921e-04",
+      "tol": "<=1.0e-01",
+      "ok": true
+    }
+  ],
+  "failures": [],
+  "pass": true
+}

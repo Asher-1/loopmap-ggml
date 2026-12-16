@@ -1,0 +1,165 @@
+{
+  "final": {
+    "torch": {
+      "pose_auc_1": 82.32186296833913,
+      "pose_auc_5": 92.85420594190755,
+      "pose_auc_30": 98.52747791222986,
+      "pose_ate_rmse": 0.0033442088377029487,
+      "ray_dirs_err_deg": 0.18671441594045665,
+      "depth_abs_rel": 0.011094045644890511,
+      "depth_inlier_thres_103": 0.9343371520555565,
+      "pointmaps_abs_rel": 0.013314980296772654,
+      "pointmaps_inlier_thres_103": 0.9475597110875791
+    },
+    "cpp": {
+      "pose_auc_1": 34.745115995115995,
+      "pose_auc_5": 44.464285714285715,
+      "pose_auc_30": 48.85938135938136,
+      "pose_ate_rmse": 0.0040803851727681745,
+      "ray_dirs_err_deg": 90.1136553140584,
+      "depth_abs_rel": 0.013683470407835185,
+      "depth_inlier_thres_103": 0.44764498153176063,
+      "pointmaps_abs_rel": 0.016520544934349183,
+      "pointmaps_inlier_thres_103": 0.46098813070700717
+    },
+    "colmap": {
+      "pose_auc_1": 25.087948176570194,
+      "pose_auc_5": 27.857258182249414,
+      "pose_auc_30": 29.345655880565598,
+      "ray_dirs_err_deg": 180.0,
+      "depth_inlier_thres_103": 0.0,
+      "pointmaps_inlier_thres_103": 0.0,
+      "pose_ate_rmse": 0.08506030082098695
+    }
+  },
+  "meta": {
+    "views": {
+      "2": {
+        "scenes": [
+          "courtyard",
+          "delivery_area",
+          "electro",
+          "facade",
+          "kicker",
+          "meadow",
+          "office",
+          "pipes",
+          "playground",
+          "relief",
+          "relief_2",
+          "terrace",
+          "terrains"
+        ],
+        "sets": 26,
+        "failures": {
+          "torch": 0,
+          "cpp": 0,
+          "colmap": 26
+        }
+      },
+      "4": {
+        "scenes": [
+          "courtyard",
+          "delivery_area",
+          "electro",
+          "facade",
+          "kicker",
+          "meadow",
+          "office",
+          "pipes",
+          "playground",
+          "relief",
+          "relief_2",
+          "terrace",
+          "terrains"
+        ],
+        "sets": 26,
+        "failures": {
+          "torch": 0,
+          "cpp": 0,
+          "colmap": 12
+        }
+      },
+      "8": {
+        "scenes": [
+          "courtyard",
+          "delivery_area",
+          "electro",
+          "facade",
+          "kicker",
+          "meadow",
+          "office",
+          "pipes",
+          "playground",
+          "relief",
+          "relief_2",
+          "terrace",
+          "terrains"
+        ],
+        "sets": 26,
+        "failures": {
+          "torch": 0,
+          "cpp": 0,
+          "colmap": 3
+        }
+      },
+      "16": {
+        "scenes": [
+          "courtyard",
+          "delivery_area",
+          "electro",
+          "facade",
+          "kicker",
+          "office",
+          "playground",
+          "relief",
+          "relief_2",
+          "terrace",
+          "terrains"
+        ],
+        "sets": 22,
+        "failures": {
+          "torch": 0,
+          "cpp": 22,
+          "colmap": 2
+        }
+      },
+      "24": {
+        "scenes": [
+          "courtyard",
+          "delivery_area",
+          "electro",
+          "facade",
+          "kicker",
+          "office",
+          "playground",
+          "relief",
+          "relief_2",
+          "terrains"
+        ],
+        "sets": 20,
+        "failures": {
+          "torch": 0,
+          "cpp": 20,
+          "colmap": 2
+        }
+      },
+      "32": {
+        "scenes": [
+          "courtyard",
+          "delivery_area",
+          "electro",
+          "facade",
+          "playground",
+          "terrains"
+        ],
+        "sets": 12,
+        "failures": {
+          "torch": 0,
+          "cpp": 12,
+          "colmap": 0
+        }
+      }
+    }
+  }
+}

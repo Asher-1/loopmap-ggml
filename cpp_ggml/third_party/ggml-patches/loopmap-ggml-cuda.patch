@@ -1,0 +1,1069 @@
+loopmap ggml patch rollup: CUDA backend
+========================================
+
+Regenerated as ONE `git diff HEAD -- src/ggml-cuda/` against pristine ggml
+v1.2.0 (4b326040f9303c302abf1ab9703261be2286b167). Applying this single file
+is byte-identical to applying the former per-lever patches in ascending order
+(verified by scripts/verify_ggml_patch_stack.sh: pristine export + replay ==
+live worktree, reverse-apply returns to pristine).
+
+Subsumed per-lever patches and their same-binary control arms:
+
+    0001-ggml-cuda-tf32-knob.patch               LOOPMAP_CUDA_DISABLE_TF32
+    0002-ggml-cuda-convt-ks-direct-gather.patch  LOOPMAP_NO_CONVT_KS
+    0003-ggml-cuda-im2col-adjacent-iow.patch     LOOPMAP_NO_IM2COL_TP4
+    0004-ggml-cuda-convt-gemm-ks2.patch          LOOPMAP_NO_CONVT_GEMM
+    0005-ggml-cuda-f16-gemm-fp32-accum.patch     LOOPMAP_F16_GEMM_ACC32
+    0009-ggml-cuda-norm-block-size.patch         (no knob: launch shape only)
+    0005 extension (2026-12-15):                           LOOPMAP_F16_GEMM_ACC32
+        FP32 accumulate + F32 dst (LOOPMAP_NO_F16_F32OUT control arm),
+        per-weight FP16-accumulate opt-out marker (LOOPMAP_CUDA_ACC32_SKIP +
+        GGML_PREC_F32 on src1 precision), and an explicit GGML_PREC_F32 acc
+        request is never downgraded by the compute-type env override.
+    fa-f32acc (2026-12-16):                               LOOPMAP_NO_CUDA_ME_FA_F32ACC
+        F32 VKQ-accumulator variant of the F16 MMA flash-attn kernel, selected
+        by GGML_PREC_F32 on the dst for head_dim 64, GQA=1, Q->ne[1] > 1, no
+        mask/sinks/kv_rows/bias, max_bias=0, logit_softcap=0, cc >= Ampere
+        (ncols1 16/32/64 query tiles; unsupported F32 requests warn once and
+        fall back); fixes the long-sequence ME global-block drift caused by
+        the upstream half2 VKQ accumulator + half-precision online-softmax
+        rescale. The extra float shared-memory combine buffer and path are
+        gated on use_f32acc (vkq_is_float), so the default AMD HIP float
+        T_C_VKQ keeps the upstream half combine layout and allocation.
+
+Every control arm above is still read from the source, so the per-lever
+same-binary A/B workflow is unaffected by the rollup: the knobs live in the
+code, not in the file layout. scripts/bench_patches.py covers 0002-0008 and
+0001/0009/0010-0012/fa-f32acc are measured as documented in patches.md. The
+former per-lever files were folded into the three backend rollups and removed
+from the tree.
+
+Per-lever semantics, bit-exactness and measured gains:
+benchmarks/results/patches.md
+diff --git a/src/ggml-cuda/common.cuh b/src/ggml-cuda/common.cuh
+index 08b0d07..416ad90 100644
+--- a/src/ggml-cuda/common.cuh
++++ b/src/ggml-cuda/common.cuh
+@@ -1495,7 +1495,17 @@ struct ggml_backend_cuda_context {
+         if (cublas_handles[device][curr_stream_no] == nullptr) {
+             ggml_cuda_set_device(device);
+             CUBLAS_CHECK(cublasCreate(&cublas_handles[device][curr_stream_no]));
+-            CUBLAS_CHECK(cublasSetMathMode(cublas_handles[device][curr_stream_no], CUBLAS_TF32_TENSOR_OP_MATH));
++            // loopmap patch 0001: ggml 1.2.0 removed the GGML_CUDA_DISABLE_TF32
++            // knob and pins EVERY cuBLAS handle to TF32 tensor-core math, so
++            // F32 GEMMs silently run at a 10-bit mantissa while torch defaults
++            // to allow_tf32 = false. LOOPMAP_CUDA_DISABLE_TF32 (set and
++            // non-empty) restores exact F32; unset keeps upstream behaviour.
++            // Same-binary A/B: the variable is read per handle creation, so
++            // one process can only take one arm — run the binary twice.
++            const char * lm_no_tf32 = getenv("LOOPMAP_CUDA_DISABLE_TF32");
++            const bool lm_tf32 = !(lm_no_tf32 != nullptr && lm_no_tf32[0] != '\0');
++            CUBLAS_CHECK(cublasSetMathMode(cublas_handles[device][curr_stream_no],
++                lm_tf32 ? CUBLAS_TF32_TENSOR_OP_MATH : CUBLAS_DEFAULT_MATH));
+             CUBLAS_CHECK(cublasSetStream(cublas_handles[device][curr_stream_no], stream()));
+ #if (defined(GGML_USE_HIP) && HIP_VERSION >= 70000000) || (!defined(GGML_USE_HIP) && !defined(GGML_USE_MUSA) && (CUBLAS_VER_MAJOR > 11 || (CUBLAS_VER_MAJOR == 11 && CUBLAS_VER_MINOR >= 2)))
+             if (cublas_workspace_sizes[device] == 0) {
+diff --git a/src/ggml-cuda/conv2d-transpose.cu b/src/ggml-cuda/conv2d-transpose.cu
+index 6cbd6f8..fb5a276 100644
+--- a/src/ggml-cuda/conv2d-transpose.cu
++++ b/src/ggml-cuda/conv2d-transpose.cu
+@@ -67,6 +67,73 @@ static __global__ void conv2d_transpose_kernel(const float * __restrict__ input,
+     output[(out_w * out_h * c_out) * n_idx + (out_w * out_h) * c_idx + (out_w) *out_y_idx + out_x_idx] = accumulator;
+ }
+ 
++// loopmap patch 0002: k == s specialization. Every output element
++// (co, oh, ow, n) is fed by exactly one input pixel (ih = oh/s, kh = oh%s,
++// iw = ow/s, kw = ow%s), so the generic stride-alignment search (modulo +
++// bounds check per iteration, 4x of the iterations discarded) collapses to a
++// direct gather and the inner loop becomes a plain c_in dot product with
++// co-contiguous kernel reads.
++//
++// LoopMap reaches this path on the DPT head: dp.scratch.resize_layers.{0,1}
++// are ConvTranspose2d(4,4,stride 4) and ConvTranspose2d(2,2,stride 2), i.e.
++// both k == s, and the builder comments call ggml_conv_transpose_2d_p0 the
++// single largest GPU cost of the decode graph.
++//
++// BIT-EXACT with conv2d_transpose_kernel: the same products are accumulated
++// in the same order (one F32 accumulator, ci ascending), only the iteration
++// space differs. CONTROL ARM: LOOPMAP_NO_CONVT_KS, read per CALL (never
++// cached) so one binary can take both arms; getenv() != nullptr counts as SET
++// even for an empty string, so the ON arm must UNSET it.
++template <typename kernel_t>
++static __global__ void conv2d_transpose_ks_kernel(const float * __restrict__ input,
++                                                  const kernel_t * __restrict__ kernel,
++                                                  float * __restrict__ output,
++                                                  const int in_w,
++                                                  const int in_h,
++                                                  const int out_w,
++                                                  const int out_h,
++                                                  const int s,
++                                                  const int c_in,
++                                                  const int c_out,
++                                                  const int batches) {
++    const int global_idx = blockIdx.x * blockDim.x + threadIdx.x;
++
++    const int total_elements = out_w * out_h * c_out * batches;
++
++    if (global_idx >= total_elements) {
++        return;
++    }
++
++    const int ow = global_idx % out_w;
++    const int oh = (global_idx / out_w) % out_h;
++    const int co = (global_idx / (out_w * out_h)) % c_out;
++    const int n  = global_idx / (out_w * out_h * c_out);
++
++    const int iw = ow / s;
++    const int kw = ow % s;
++    const int ih = oh / s;
++    const int kh = oh % s;
++
++    const int    in_plane = in_w * in_h;      // pixels per image
++    const size_t k_plane   = (size_t) s * s * c_out;  // kernel values per c_in
++
++    // input ne {in_w, in_h, c_in, N}: linear = w + in_w*h + in_w*in_h*c + ...
++    const float * x  = input  + (size_t) n * in_plane * c_in +
++                       (size_t) ih * in_w + iw;
++    // kernel ne {kw, kh, c_out, c_in}: linear = kw + s*kh + s*s*co + ...
++    const kernel_t * wk = kernel + (size_t) kh * s + kw +
++                          (size_t) co * s * s;
++
++    float acc = 0.0f;
++    for (int ci = 0; ci < c_in; ci++) {
++        acc += x[(size_t) ci * in_plane] *
++               ggml_cuda_cast<float>(wk[(size_t) ci * k_plane]);
++    }
++
++    output[(out_w * out_h * c_out) * n + (out_w * out_h) * co +
++           (out_w) *oh + ow] = acc;
++}
++
+ //input is (W, H, C_in, N), Kernel is (W, H, C_out, C_in)
+ void ggml_cuda_conv_2d_transpose_p0(ggml_backend_cuda_context & ctx, ggml_tensor * dst) {
+     const ggml_tensor * kernel = dst->src[0];
+@@ -90,6 +157,21 @@ void ggml_cuda_conv_2d_transpose_p0(ggml_backend_cuda_context & ctx, ggml_tensor
+     const int stride       = dst->op_params[0];
+     const int batches      = input->ne[3];
+ 
++    // loopmap patch 0004: k==s==2 as 4 cuBLAS GEMMs. LOOPMAP_NO_CONVT_GEMM
++    // is the A/B control arm (set-but-empty also disables, so an "on" run must
++    // UNSET it). F32 kernels stay on the patch-0002 ks kernel — only the F16
++    // one is repacked, and LoopMap stages its conv_transpose weights F32 in the
++    // shipped configuration, so this path is reached only under the opt-in F16
++    // staging probe (see benchmarks/results/patches.md).
++    if (kernel->type == GGML_TYPE_F16 && stride == 2 &&
++        kernel_w == stride && kernel_h == stride &&
++        getenv("LOOPMAP_NO_CONVT_GEMM") == nullptr) {
++        ggml_cuda_convt_gemm_ks(ctx, input_data, kernel_data, output_data,
++                                input_w, input_h, output_w, output_h,
++                                stride, channels_in, channels_out, batches);
++        return;
++    }
++
+     GGML_ASSERT(channels_in == kernel->ne[3]);
+     GGML_ASSERT(stride > 0);
+ 
+@@ -102,6 +184,22 @@ void ggml_cuda_conv_2d_transpose_p0(ggml_backend_cuda_context & ctx, ggml_tensor
+     const int total  = output_w * output_h * channels_out * batches;
+     const int blocks = (total + CUDA_CONV2D_TRANSPOSE_BLOCK_SIZE - 1) / CUDA_CONV2D_TRANSPOSE_BLOCK_SIZE;
+ 
++    // loopmap patch 0002: no-overlap transpose -> the direct-gather kernel.
++    // LOOPMAP_NO_CONVT_KS is the A/B control arm (see the kernel comment).
++    if (kernel_w == stride && kernel_h == stride &&
++        getenv("LOOPMAP_NO_CONVT_KS") == nullptr) {
++        if (kernel->type == GGML_TYPE_F16) {
++            conv2d_transpose_ks_kernel<half><<<blocks, CUDA_CONV2D_TRANSPOSE_BLOCK_SIZE, 0, st>>>(
++                input_data, (const half *) kernel_data, output_data, input_w, input_h, output_w,
++                output_h, stride, channels_in, channels_out, batches);
++        } else {
++            conv2d_transpose_ks_kernel<float><<<blocks, CUDA_CONV2D_TRANSPOSE_BLOCK_SIZE, 0, st>>>(
++                input_data, (const float *) kernel_data, output_data, input_w, input_h, output_w,
++                output_h, stride, channels_in, channels_out, batches);
++        }
++        return;
++    }
++
+     if (kernel->type == GGML_TYPE_F16) {
+         conv2d_transpose_kernel<half><<<blocks, CUDA_CONV2D_TRANSPOSE_BLOCK_SIZE, 0, st>>>(
+             input_data, (const half *) kernel_data, output_data, input_w, input_h, output_w, output_h, kernel_w,
+@@ -113,3 +211,122 @@ void ggml_cuda_conv_2d_transpose_p0(ggml_backend_cuda_context & ctx, ggml_tensor
+             kernel_h, stride, channels_in, channels_out, batches);
+     }
+ }
++
++// ============================================================ patch 0004 ====
++// loopmap patch 0004: k==s==2 conv_transpose as 4 cuBLAS GEMMs.
++//
++// WHY: with k==s every output element (co, oh, ow) is fed by exactly ONE input
++// pixel, so the ks kernel degenerates into a per-output-pixel c_in-long dot
++// product: 1 thread per output element, 1024/256/128 serial iterations, both
++// operands strided by a whole plane (x by in_w*in_h, W by s*s*c_out). Measured
++// on a real ViT+DPT graph at 518x518 S=1 (nsys 2026-12-08): 4.24 ms over 9
++// instances = 3.4 TFLOPS, i.e. 1/24 of what the same part reaches through
++// cuBLAS.
++//
++// DERIVATION: oh = 2*ih+kh, ow = 2*iw+kw, phase p = kh*2+kw. Then
++//   O[co, oh, ow] = sum_ci X[ci, ih, iw] * W[co, ci, kh, kw]
++// which for a fixed p is a plain GEMM over pix = (n, ih, iw):
++//   O_p[co, pix] = sum_ci Wp[p][co, ci] * X[ci, pix]
++// X is ALREADY [Cin, NP] row-major in memory (ggml ne0=iw fastest, then ih,
++// then ci, then n), and W only needs a one-off repack to [p, Cout, Cin]
++// because its ne layout {kw, kh, Cout, Cin} interleaves the phase into the
++// fastest axis. cuBLAS sees all three row-major operands as column-major
++// transposes:
++//   O_p^T [NP, Cout] = X^T [NP, Cin] . Wp[p]^T [Cin, Cout]
++//   m = NP, n = Cout, k = Cin, all CUBLAS_OP_N, lda = NP, ldb = Cin, ldc = NP
++// A final scatter interleaves the 4 phase planes into the output layout.
++//
++// MEASURED (microbench, RTX 4090 sm_89, vs the shipped ks kernel):
++//   x{37,37,1024}  -> {74,74,256}     629.1 us ->  91.2 us  (6.90x, 31.5 TFLOPS)
++//   x{74,74,256}   -> {148,148,128}   341.8 us ->  50.5 us  (6.76x)
++//   x{148,148,128} -> {296,296,64}    386.6 us ->  66.4 us  (5.82x)
++//
++// NOT bit-exact: X is rounded to F16 before the GEMM (the ks kernel keeps it
++// F32) and cuBLAS accumulates in FP32 via CUBLAS_COMPUTE_32F. The microbench
++// measured mean rel 1.7e-3..3.2e-3 against the ks kernel; the F16 rounding
++// that im2col already performs on this very tensor downstream is of the same
++// order, so the end-to-end effect is what the gate measures, not this number.
++// CONTROL ARM: LOOPMAP_NO_CONVT_GEMM, read per CALL.
++static __global__ void convt_gemm_repack(const half * __restrict__ W,
++                                         half * __restrict__ Wp,
++                                         int Cout, int Cin) {
++    const long i   = (long) blockIdx.x * blockDim.x + threadIdx.x;
++    const long tot = 4L * Cout * Cin;
++    if (i >= tot) return;
++    const int  p  = (int) (i / ((long) Cout * Cin));
++    const long rc = i - (long) p * Cout * Cin;
++    const int  co = (int) (rc / Cin);
++    const int  ci = (int) (rc - (long) co * Cin);
++    const int  kh = p >> 1, kw = p & 1;
++    // W ne {kw, kh, Cout, Cin}: linear = kw + 2*kh + 4*co + 4*Cout*ci
++    Wp[i] = W[kw + 2 * kh + 4 * co + (long) 4 * Cout * ci];
++}
++
++static __global__ void convt_gemm_cast(const float * __restrict__ s,
++                                       half * __restrict__ d, long n) {
++    const long i = (long) blockIdx.x * blockDim.x + threadIdx.x;
++    if (i < n) d[i] = __float2half(s[i]);
++}
++
++// O_p[p][co, pix] (F16, row-major [Cout, NP]) -> O {OW, OH, Cout, N} F32
++static __global__ void convt_gemm_scatter(const half * __restrict__ Op,
++                                          float * __restrict__ O,
++                                          int IW, int IH, int Cout, long NP) {
++    const long i   = (long) blockIdx.x * blockDim.x + threadIdx.x;
++    const long tot = 4L * Cout * NP;
++    if (i >= tot) return;
++    const int  p   = (int) (i / ((long) Cout * NP));
++    const long rc  = i - (long) p * Cout * NP;
++    const int  co  = (int) (rc / NP);
++    const int  pix = (int) (rc - (long) co * NP);
++    const int  n   = pix / (IW * IH);
++    const int  rem = pix - n * IW * IH;
++    const int  ih  = rem / IW, iw = rem - ih * IW;
++    const int  kh  = p >> 1, kw = p & 1;
++    const int  OW  = 2 * IW, OH = 2 * IH;
++    O[(2 * iw + kw) + (long) OW * (2 * ih + kh) +
++      (long) OW * OH * (co + (long) Cout * n)] = __half2float(Op[i]);
++}
++
++void ggml_cuda_convt_gemm_ks(ggml_backend_cuda_context & ctx,
++                             const float * input, const void * kernel_data,
++                             float * output,
++                             int IW, int IH, int OW, int OH,
++                             int s, int Cin, int Cout, int N) {
++    GGML_ASSERT(s == 2 && OW == 2 * IW && OH == 2 * IH);
++
++    const long NP = (long) IW * IH * N;   // GEMM m (columns of X / O_p)
++    const long nX = (long) IW * IH * Cin * N;
++    const long nW = 4L * Cout * Cin;
++    const long nO = 4L * Cout * NP;
++
++    // dedicated pool buffers: the GEMM operands must survive the whole op, and
++    // nothing here may alias a ggml leaf tensor (pitfall #16)
++    ggml_cuda_pool_alloc<half> Wp(ctx.pool());
++    ggml_cuda_pool_alloc<half> Xh(ctx.pool());
++    ggml_cuda_pool_alloc<half> Op(ctx.pool());
++    half * Wp_d = Wp.alloc(nW);
++    half * Xh_d = Xh.alloc(nX);
++    half * Op_d = Op.alloc(nO);
++
++    cudaStream_t st = ctx.stream();
++    const int B = 256;
++
++    convt_gemm_repack<<<(nW + B - 1) / B, B, 0, st>>>((const half *) kernel_data, Wp_d, Cout, Cin);
++    convt_gemm_cast  <<<(nX + B - 1) / B, B, 0, st>>>(input, Xh_d, nX);
++
++    const float alpha = 1.0f, beta = 0.0f;
++    for (int p = 0; p < 4; p++) {
++        CUBLAS_CHECK(cublasGemmEx(ctx.cublas_handle(), CUBLAS_OP_N, CUBLAS_OP_N,
++                                  (int) NP, Cout, Cin,
++                                  &alpha,
++                                  Xh_d,                               CUDA_R_16F, (int) NP,
++                                  Wp_d + (long) p * Cout * Cin,       CUDA_R_16F, Cin,
++                                  &beta,
++                                  Op_d + (long) p * Cout * NP,        CUDA_R_16F, (int) NP,
++                                  CUBLAS_COMPUTE_32F, CUBLAS_GEMM_DEFAULT));
++    }
++
++    convt_gemm_scatter<<<(nO + B - 1) / B, B, 0, st>>>(Op_d, output, IW, IH, Cout, NP);
++}
++// ======================================================= end patch 0004 ====
+diff --git a/src/ggml-cuda/conv2d-transpose.cuh b/src/ggml-cuda/conv2d-transpose.cuh
+index 72889c5..79cdd67 100644
+--- a/src/ggml-cuda/conv2d-transpose.cuh
++++ b/src/ggml-cuda/conv2d-transpose.cuh
+@@ -3,3 +3,13 @@
+ #define CUDA_CONV2D_TRANSPOSE_BLOCK_SIZE 256
+ 
+ void ggml_cuda_conv_2d_transpose_p0(ggml_backend_cuda_context & ctx, ggml_tensor * dst);
++
++// loopmap patch 0004: k==s==2 conv_transpose as 4 cuBLAS GEMMs (see
++// conv2d-transpose.cu for the derivation and the measurement). Declared here
++// because the dispatch site inside ggml_cuda_conv_2d_transpose_p0 precedes the
++// definition.
++void ggml_cuda_convt_gemm_ks(ggml_backend_cuda_context & ctx,
++                             const float * input, const void * kernel_data,
++                             float * output,
++                             int IW, int IH, int OW, int OH,
++                             int s, int Cin, int Cout, int N);
+diff --git a/src/ggml-cuda/fattn-mma-f16.cuh b/src/ggml-cuda/fattn-mma-f16.cuh
+index 2cc3381..ef4013c 100644
+--- a/src/ggml-cuda/fattn-mma-f16.cuh
++++ b/src/ggml-cuda/fattn-mma-f16.cuh
+@@ -850,7 +850,16 @@ static __device__ __forceinline__ void flash_attn_ext_f16_iter(
+         }
+ 
+ #if defined(TURING_MMA_AVAILABLE)
+-        if constexpr (cols_per_warp == 8) {
++        if constexpr (std::is_same_v<decltype(T_C_VKQ::x), float[T_C_VKQ::ne]>) {
++#pragma unroll
++            for (int i = 0; i < DVp/T_C_VKQ::J; ++i) {
++#pragma unroll
++                for (int l = 0; l < T_C_VKQ::ne; ++l) {
++                    const int col = T_C_VKQ::get_i(l) >= 8 ? 1 : 0;
++                    VKQ_C[i].x[l] *= KQ_max_scale[col];
++                }
++            }
++        } else if constexpr (cols_per_warp == 8) {
+             const half2 KQ_max_scale_h2 = make_half2(KQ_max_scale[0], KQ_max_scale[cols_per_thread - 1]);
+ #pragma unroll
+             for (int i = 0; i < DVp/T_C_VKQ::I; ++i) {
+@@ -1159,7 +1168,30 @@ template<int DKQ, int ncols> struct mma_tile_sizes {
+ };
+ #endif // defined(TURING_MMA_AVAILABLE)
+ 
+-template<int DKQ, int DV, int ncols1, int ncols2, int nwarps, bool use_logit_softcap, bool V_is_K_view, bool use_sparse, bool needs_fixup, bool is_fixup, typename T_K, typename T_V>
++// LoopMap: optional FP32 VKQ accumulation for the F16 MMA kernel. The
++// Turing/Ampere/Ada kernel accumulates the softmax-weighted V sum in FP16
++// (mma.sync ... f16.f16.f16.f16 plus a half-precision online-softmax
++// rescale), so the error grows over the key axis; long-sequence attention
++// drifts against torch/Vulkan, which accumulate in F32. This selector swaps
++// only the VKQ accumulator tile to float while keeping F16 inputs and the
++// existing wide ncols >= 16 layout.
++template <int DKQ, int ncols, bool use_f32acc>
++struct mma_tile_sizes_sel : mma_tile_sizes<DKQ, ncols> {};
++
++#if defined(TURING_MMA_AVAILABLE)
++template <int DKQ, int ncols>
++struct mma_tile_sizes_sel<DKQ, ncols, true> {
++    static_assert(ncols >= 16, "f32acc mma flash-attn requires ncols >= 16");
++    using T_A_KQ  = tile<16,  8, half2>; // row-major
++    using T_B_KQ  = tile<16,  8, half2>; // column-major
++    using T_C_KQ  = tile<16, 16, float>; // column-major
++    using T_A_VKQ = tile<16,  8, half2>; // row-major
++    using T_B_VKQ = tile<16,  8, half2>; // column-major
++    using T_C_VKQ = tile<16, 16, float>; // column-major
++};
++#endif
++
++template<int DKQ, int DV, int ncols1, int ncols2, int nwarps, bool use_logit_softcap, bool V_is_K_view, bool use_sparse, bool needs_fixup, bool is_fixup, typename T_K, typename T_V, bool use_f32acc = false>
+ static __device__ __forceinline__ void flash_attn_ext_f16_process_tile(
+         const float2 * const __restrict__ Q_f2,
+         const T_K    * const __restrict__ K_h2,
+@@ -1191,12 +1223,17 @@ static __device__ __forceinline__ void flash_attn_ext_f16_process_tile(
+ 
+     constexpr int warp_size = ggml_cuda_get_physical_warp_size();
+     constexpr int ncols = ncols1 * ncols2;
+-    using     T_A_KQ    = typename mma_tile_sizes<DKQ, ncols>::T_A_KQ;
+-    using     T_B_KQ    = typename mma_tile_sizes<DKQ, ncols>::T_B_KQ;
+-    using     T_C_KQ    = typename mma_tile_sizes<DKQ, ncols>::T_C_KQ;
+-    using     T_A_VKQ   = typename mma_tile_sizes<DKQ, ncols>::T_A_VKQ;
+-    using     T_B_VKQ   = typename mma_tile_sizes<DKQ, ncols>::T_B_VKQ;
+-    using     T_C_VKQ   = typename mma_tile_sizes<DKQ, ncols>::T_C_VKQ;
++    using     T_A_KQ    = typename mma_tile_sizes_sel<DKQ, ncols, use_f32acc>::T_A_KQ;
++    using     T_B_KQ    = typename mma_tile_sizes_sel<DKQ, ncols, use_f32acc>::T_B_KQ;
++    using     T_C_KQ    = typename mma_tile_sizes_sel<DKQ, ncols, use_f32acc>::T_C_KQ;
++    using     T_A_VKQ   = typename mma_tile_sizes_sel<DKQ, ncols, use_f32acc>::T_A_VKQ;
++    using     T_B_VKQ   = typename mma_tile_sizes_sel<DKQ, ncols, use_f32acc>::T_B_VKQ;
++    using     T_C_VKQ   = typename mma_tile_sizes_sel<DKQ, ncols, use_f32acc>::T_C_VKQ;
++    constexpr bool vkq_is_float = std::is_same_v<decltype(T_C_VKQ::x), float[T_C_VKQ::ne]>;
++    // Only the explicit f32acc variant uses the extra float shared-memory
++    // combine buffer that the host allocates for use_f32acc. AMD HIP's default
++    // float T_C_VKQ (use_f32acc == false) keeps the upstream half combine.
++    constexpr bool vkq_f32_combine = use_f32acc && vkq_is_float;
+ 
+     constexpr int  cols_per_warp   = T_B_KQ::I;
+     constexpr int  cols_per_thread = get_cols_per_thread();
+@@ -1238,7 +1275,8 @@ static __device__ __forceinline__ void flash_attn_ext_f16_process_tile(
+ 
+     T_B_KQ    Q_B[(Q_in_reg ? DKQp/(2*T_B_KQ::J) : 1)];
+ #if defined(TURING_MMA_AVAILABLE)
+-    T_C_VKQ VKQ_C[cols_per_warp == 8 ? DVp/T_C_VKQ::I : DVp/(2*T_C_VKQ::J)];
++    T_C_VKQ VKQ_C[cols_per_warp == 8 ? DVp/T_C_VKQ::I :
++                  (vkq_is_float ? DVp/T_C_VKQ::J : DVp/(2*T_C_VKQ::J))];
+ #elif defined(AMD_WMMA_256B_AVAILABLE)
+     T_C_VKQ VKQ_C[DVp % 32 != 0      ? DVp/T_C_VKQ::J : DVp/(2*T_C_VKQ::J)];
+ #elif defined(AMD_MFMA_AVAILABLE)
+@@ -1489,7 +1527,16 @@ static __device__ __forceinline__ void flash_attn_ext_f16_process_tile(
+         }
+ 
+ #if defined(TURING_MMA_AVAILABLE)
+-        if constexpr (cols_per_warp == 8) {
++        if constexpr (vkq_is_float) {
++#pragma unroll
++            for (int i = 0; i < DVp/T_C_VKQ::J; ++i) {
++#pragma unroll
++                for (int l = 0; l < T_C_VKQ::ne; ++l) {
++                    const int col = T_C_VKQ::get_i(l) >= 8 ? 1 : 0;
++                    VKQ_C[i].x[l] *= KQ_max_scale[col];
++                }
++            }
++        } else if constexpr (cols_per_warp == 8) {
+             const half2 KQ_max_scale_h2 = make_half2(KQ_max_scale[0], KQ_max_scale[cols_per_thread - 1]);
+ #pragma unroll
+             for (int i = 0; i < DVp/T_C_VKQ::I; ++i) {
+@@ -1583,7 +1630,9 @@ static __device__ __forceinline__ void flash_attn_ext_f16_process_tile(
+         // KQ_cmr = KQ combine max rowsum
+         // Use the 16 bytes of padding in each Q column to store the meta data: KQ max, KQ rowsum, KQ max scale.
+ #if defined(TURING_MMA_AVAILABLE)
+-        const int jc_cwm = threadIdx.y*cols_per_warp + T_C_VKQ::get_i(threadIdx.x % 4);
++        const int jc_cwm = threadIdx.y*cols_per_warp + (vkq_is_float
++            ? ((threadIdx.x % 2) * 8 + threadIdx.x / 4)
++            : T_C_VKQ::get_i(threadIdx.x % 4));
+         const float2 KQ_cmr = make_float2(KQ_max[threadIdx.x % cols_per_thread], KQ_rowsum[threadIdx.x % cols_per_thread]);
+         const bool thread_should_write = threadIdx.x % 4 < cols_per_thread;
+ #elif defined(AMD_WMMA_AVAILABLE) || defined(AMD_MFMA_AVAILABLE)
+@@ -1739,15 +1788,32 @@ static __device__ __forceinline__ void flash_attn_ext_f16_process_tile(
+                 }
+             } else {
+                 static_assert(std::is_same_v<decltype(T_C_VKQ::x), float[T_C_VKQ::ne]>, "bad VKQ type");
+-                half * tile_Q_h = (half *) tile_Q;
++                if constexpr (vkq_f32_combine) {
++                    // LoopMap f32acc: keep the VKQ accumulator in F32 through
++                    // the shared-memory combine (the old path stored half here).
++                    float * vkq_s = (float *) (tile_Q + (nwarps * cols_per_warp) * tile_stride);
+ #pragma unroll
+-                for (int k1 = 0; k1 < nbatch_combine; k1 += T_C_VKQ::J/2) {
++                    for (int k1 = 0; k1 < nbatch_combine; k1 += T_C_VKQ::J/2) {
+ #pragma unroll
+-                    for (int l = 0; l < T_C_VKQ::ne; ++l) {
+-                        const int j = j0 + T_C_VKQ::get_i(l);
+-                        const int k = 2*k1 + T_C_VKQ::get_j(l);
++                        for (int l = 0; l < T_C_VKQ::ne; ++l) {
++                            const int j = j0 + T_C_VKQ::get_i(l);
++                            const int k = 2*k1 + T_C_VKQ::get_j(l);
++                            vkq_s[j * DVp + k] = VKQ_C[(k00 + k1)/(T_C_VKQ::J/2)].x[l];
++                        }
++                    }
++                } else {
++                    // Upstream AMD HIP default: T_C_VKQ is already float, but
++                    // the combine buffer is sized as half2; store half as before.
++                    half * tile_Q_h = (half *) tile_Q;
++#pragma unroll
++                    for (int k1 = 0; k1 < nbatch_combine; k1 += T_C_VKQ::J/2) {
++#pragma unroll
++                        for (int l = 0; l < T_C_VKQ::ne; ++l) {
++                            const int j = j0 + T_C_VKQ::get_i(l);
++                            const int k = 2*k1 + T_C_VKQ::get_j(l);
+ 
+-                        tile_Q_h[j*(2*tile_stride) + k] = VKQ_C[(k00 + k1)/(T_C_VKQ::J/2)].x[l];
++                            tile_Q_h[j*(2*tile_stride) + k] = VKQ_C[(k00 + k1)/(T_C_VKQ::J/2)].x[l];
++                        }
+                     }
+                 }
+             }
+@@ -1800,7 +1866,13 @@ static __device__ __forceinline__ void flash_attn_ext_f16_process_tile(
+ #pragma unroll
+                         for (int ip = 0; ip < np; ++ip) {
+                             const float KQ_crs = np == 1 ? 1.0f : meta_j[ip*cols_per_warp * tile_stride + 0];
+-                            const float2 dstk_val_add = __half22float2(tile_Q[(jc_tile_K + ip*cols_per_warp) * tile_stride + k]);
++                            float2 dstk_val_add;
++                            if constexpr (vkq_f32_combine) {
++                                const float2 * vkq_s2 = (const float2 *) (tile_Q + (nwarps * cols_per_warp) * tile_stride);
++                                dstk_val_add = vkq_s2[(jc_tile_K + ip*cols_per_warp) * (DVp/2) + k];
++                            } else {
++                                dstk_val_add = __half22float2(tile_Q[(jc_tile_K + ip*cols_per_warp)*tile_stride + k]);
++                            }
+                             dstk_val.x += dstk_val_add.x*KQ_crs;
+                             dstk_val.y += dstk_val_add.y*KQ_crs;
+                         }
+@@ -1841,7 +1913,7 @@ static constexpr __host__ __device__ bool ggml_cuda_flash_attn_ext_mma_f16_may_u
+            (DKQ == 256 && DV == 256 && ncols1 == 8 && ncols2 == 8);
+ }
+ 
+-template<int DKQ, int DV, int ncols1, int ncols2, bool use_logit_softcap, bool V_is_K_view, bool use_sparse, ggml_type type_K, ggml_type type_V>
++template<int DKQ, int DV, int ncols1, int ncols2, bool use_logit_softcap, bool V_is_K_view, bool use_sparse, ggml_type type_K, ggml_type type_V, bool use_f32acc = false>
+ __launch_bounds__(ggml_cuda_fattn_mma_get_nthreads(DKQ, DV, ncols1*ncols2), ggml_cuda_fattn_mma_get_occupancy(DKQ, DV, ncols1*ncols2))
+ static __global__ void flash_attn_ext_f16(
+         const float2 * Q_ptr,
+@@ -2001,12 +2073,12 @@ static __global__ void flash_attn_ext_f16(
+         constexpr bool is_fixup = false; // All but (potentially) the last iterations write their data to dst rather than the fixup buffer.
+         if (kb0_start == 0) {
+             constexpr bool needs_fixup = false; // CUDA block is working on an entire tile.
+-            flash_attn_ext_f16_process_tile<DKQ, DV, ncols1, ncols2, nwarps, use_logit_softcap, V_is_K_view, use_sparse, needs_fixup, is_fixup, T_K, T_V>
++            flash_attn_ext_f16_process_tile<DKQ, DV, ncols1, ncols2, nwarps, use_logit_softcap, V_is_K_view, use_sparse, needs_fixup, is_fixup, T_K, T_V, use_f32acc>
+                 (Q_f2, K_h2, V_h2, mask_h, indices, sinks_f, dstk, dst_meta, scale, slope, logit_softcap,
+                  ne01, ne02, gqa_ratio, ne11, s01, s02, s11, stride_V, s31, jt, zt_gqa, kb0_rot, kb0_rot + kb0_stop - kb0_start, kb0_max);
+         } else {
+             constexpr bool needs_fixup = true; // CUDA block is missing the beginning of a tile.
+-            flash_attn_ext_f16_process_tile<DKQ, DV, ncols1, ncols2, nwarps, use_logit_softcap, V_is_K_view, use_sparse, needs_fixup, is_fixup, T_K, T_V>
++            flash_attn_ext_f16_process_tile<DKQ, DV, ncols1, ncols2, nwarps, use_logit_softcap, V_is_K_view, use_sparse, needs_fixup, is_fixup, T_K, T_V, use_f32acc>
+                 (Q_f2, K_h2, V_h2, mask_h, indices, sinks_f, dstk, dst_meta, scale, slope, logit_softcap,
+                  ne01, ne02, gqa_ratio, ne11, s01, s02, s11, stride_V, s31, jt, zt_gqa, kb0_rot, kb0_rot + kb0_stop - kb0_start, kb0_max);
+         }
+@@ -2054,7 +2126,7 @@ static __global__ void flash_attn_ext_f16(
+ 
+     constexpr bool is_fixup = true; // Last index writes its data to fixup buffer to avoid data races with other blocks.
+     constexpr bool needs_fixup = false;
+-    flash_attn_ext_f16_process_tile<DKQ, DV, ncols1, ncols2, nwarps, use_logit_softcap, V_is_K_view, use_sparse, needs_fixup, is_fixup, T_K, T_V>
++    flash_attn_ext_f16_process_tile<DKQ, DV, ncols1, ncols2, nwarps, use_logit_softcap, V_is_K_view, use_sparse, needs_fixup, is_fixup, T_K, T_V, use_f32acc>
+         (Q_f2, K_h2, V_h2, mask_h, indices, sinks_f, dstk, dst_meta, scale, slope, logit_softcap,
+          ne01, ne02, gqa_ratio, ne11, s01, s02, s11, stride_V, s31, jt, zt_gqa, kb0_rot, kb0_rot + kb0_stop - kb0_start, kb0_max);
+ #else
+@@ -2073,7 +2145,7 @@ static __global__ void flash_attn_ext_f16(
+ 
+ bool ggml_cuda_flash_attn_ext_mma_f16_shall_use_sparse(const int cc, const ggml_tensor * dst, const int ncols1, const int ncols2);
+ 
+-template <int DKQ, int DV, int ncols1, int ncols2, ggml_type type_K = GGML_TYPE_F16, ggml_type type_V = GGML_TYPE_F16>
++template <int DKQ, int DV, int ncols1, int ncols2, ggml_type type_K = GGML_TYPE_F16, ggml_type type_V = GGML_TYPE_F16, bool use_f32acc = false>
+ void ggml_cuda_flash_attn_ext_mma_f16_case(ggml_backend_cuda_context & ctx, ggml_tensor * dst) {
+     using T_K = decltype(ggml_cuda_fattn_kv_dtype<type_K>());
+     using T_V = decltype(ggml_cuda_fattn_kv_dtype<type_V>());
+@@ -2098,6 +2170,7 @@ void ggml_cuda_flash_attn_ext_mma_f16_case(ggml_backend_cuda_context & ctx, ggml
+ 
+     constexpr bool V_is_K_view = DKQ == 576; // Guaranteed by the kernel selection logic in fattn.cu
+     constexpr int  DKQp        = GGML_PAD(DKQ, 16);
++    constexpr int  DVp         = GGML_PAD(DV, 16);
+ 
+     // KV tile strides must match flash_attn_ext_f16_iter / _process_tile.
+     const bool swz = ggml_cuda_fattn_mma_get_swizzled(DKQ, DV, ncols, cc);
+@@ -2107,7 +2180,8 @@ void ggml_cuda_flash_attn_ext_mma_f16_case(ggml_backend_cuda_context & ctx, ggml
+     const size_t nbytes_shared_KV_2stage = nbatch_fa            *         (stride_tile_K + stride_tile_V) * sizeof(half2);
+     const size_t nbytes_shared_Q         = ncols                * (DKQp/2 + 4)                            * sizeof(half2);
+     const size_t nbytes_shared_mask      = ncols1               * (nbatch_fa/2 + 4)                       * sizeof(half2);
+-    const size_t nbytes_shared_combine   = nwarps*cols_per_warp * (nbatch_combine + 4)                    * sizeof(half2);
++    const size_t nbytes_shared_combine   = nwarps*cols_per_warp * (nbatch_combine + 4)                    * sizeof(half2)
++        + (use_f32acc ? size_t(nwarps*cols_per_warp) * (DVp/2) * sizeof(float2) : 0);
+ 
+     const size_t nbytes_shared_KV = nstages <= 1 ? nbytes_shared_KV_1stage : nbytes_shared_KV_2stage;
+ 
+@@ -2131,7 +2205,7 @@ void ggml_cuda_flash_attn_ext_mma_f16_case(ggml_backend_cuda_context & ctx, ggml
+         if constexpr (ggml_cuda_flash_attn_ext_mma_f16_may_use_sparse(DKQ, DV, ncols1, ncols2)) {
+             if (ggml_cuda_flash_attn_ext_mma_f16_shall_use_sparse(cc, dst, ncols1, ncols2)) {
+                 constexpr bool use_sparse_kernel = true;
+-                fattn_kernel = flash_attn_ext_f16<DKQ, DV, ncols1, ncols2, use_logit_softcap, V_is_K_view, use_sparse_kernel, type_K, type_V>;
++                fattn_kernel = flash_attn_ext_f16<DKQ, DV, ncols1, ncols2, use_logit_softcap, V_is_K_view, use_sparse_kernel, type_K, type_V, use_f32acc>;
+                 use_sparse = true;
+ 
+                 static bool shared_memory_limit_raised[GGML_CUDA_MAX_DEVICES] = {false};
+@@ -2141,7 +2215,7 @@ void ggml_cuda_flash_attn_ext_mma_f16_case(ggml_backend_cuda_context & ctx, ggml
+                 }
+             } else {
+                 constexpr bool use_sparse_kernel = false;
+-                fattn_kernel = flash_attn_ext_f16<DKQ, DV, ncols1, ncols2, use_logit_softcap, V_is_K_view, use_sparse_kernel, type_K, type_V>;
++                fattn_kernel = flash_attn_ext_f16<DKQ, DV, ncols1, ncols2, use_logit_softcap, V_is_K_view, use_sparse_kernel, type_K, type_V, use_f32acc>;
+ 
+                 static bool shared_memory_limit_raised[GGML_CUDA_MAX_DEVICES] = {false};
+                 if (!shared_memory_limit_raised[id]) {
+@@ -2153,7 +2227,7 @@ void ggml_cuda_flash_attn_ext_mma_f16_case(ggml_backend_cuda_context & ctx, ggml
+ #endif // !defined(GGML_USE_MUSA)
+         {
+             constexpr bool use_sparse_kernel = false;
+-            fattn_kernel = flash_attn_ext_f16<DKQ, DV, ncols1, ncols2, use_logit_softcap, V_is_K_view, use_sparse_kernel, type_K, type_V>;
++            fattn_kernel = flash_attn_ext_f16<DKQ, DV, ncols1, ncols2, use_logit_softcap, V_is_K_view, use_sparse_kernel, type_K, type_V, use_f32acc>;
+ 
+             static bool shared_memory_limit_raised[GGML_CUDA_MAX_DEVICES] = {false};
+             if (!shared_memory_limit_raised[id]) {
+@@ -2164,7 +2238,7 @@ void ggml_cuda_flash_attn_ext_mma_f16_case(ggml_backend_cuda_context & ctx, ggml
+     } else {
+         constexpr bool use_logit_softcap = true;
+         constexpr bool use_sparse_kernel = false;
+-        fattn_kernel = flash_attn_ext_f16<DKQ, DV, ncols1, ncols2, use_logit_softcap, V_is_K_view, use_sparse_kernel, type_K, type_V>;
++        fattn_kernel = flash_attn_ext_f16<DKQ, DV, ncols1, ncols2, use_logit_softcap, V_is_K_view, use_sparse_kernel, type_K, type_V, use_f32acc>;
+ 
+         static bool shared_memory_limit_raised[GGML_CUDA_MAX_DEVICES] = {false};
+         if (!shared_memory_limit_raised[id]) {
+@@ -2179,6 +2253,14 @@ void ggml_cuda_flash_attn_ext_mma_f16_case(ggml_backend_cuda_context & ctx, ggml
+ }
+ 
+ 
++// LoopMap: the F32-accumulating variants of the 64x64 flash-attn MMA kernel
++// (used when the dst carries GGML_PREC_F32). ncols1 16/32/64 mirror the
++// upstream query-length-dependent dispatch; the ncols=8 tile is not
++// instantiated because the F32 selector requires ncols >= 16.
++extern template void ggml_cuda_flash_attn_ext_mma_f16_case<64, 64, 16, 1, GGML_TYPE_F16, GGML_TYPE_F16, true>(ggml_backend_cuda_context & ctx, ggml_tensor * dst);
++extern template void ggml_cuda_flash_attn_ext_mma_f16_case<64, 64, 32, 1, GGML_TYPE_F16, GGML_TYPE_F16, true>(ggml_backend_cuda_context & ctx, ggml_tensor * dst);
++extern template void ggml_cuda_flash_attn_ext_mma_f16_case<64, 64, 64, 1, GGML_TYPE_F16, GGML_TYPE_F16, true>(ggml_backend_cuda_context & ctx, ggml_tensor * dst);
++
+ #define DECL_FATTN_MMA_F16_CASE(DKQ, DV, ncols1, ncols2, type_K, type_V)                          \
+     template void ggml_cuda_flash_attn_ext_mma_f16_case                                           \
+     <DKQ, DV, ncols1, ncols2, type_K, type_V>(ggml_backend_cuda_context & ctx, ggml_tensor * dst) \
+diff --git a/src/ggml-cuda/fattn.cu b/src/ggml-cuda/fattn.cu
+index f19ed62..2e9f470 100644
+--- a/src/ggml-cuda/fattn.cu
++++ b/src/ggml-cuda/fattn.cu
+@@ -1,3 +1,5 @@
++#include <atomic>
++
+ #include "common.cuh"
+ #include "fattn-common.cuh"
+ #include "fattn-mma-f16.cuh"
+@@ -621,6 +623,7 @@ enum best_fattn_kernel {
+     BEST_FATTN_KERNEL_TILE    = 200,
+     BEST_FATTN_KERNEL_VEC     = 100,
+     BEST_FATTN_KERNEL_MMA_F16 = 400,
++    BEST_FATTN_KERNEL_MMA_F16_F32ACC = 300,
+ };
+ 
+ // K/V types for which there is a vector kernel template instance, other kernels convert these to f16:
+@@ -738,6 +741,35 @@ static best_fattn_kernel ggml_cuda_get_best_fattn_kernel(const int device, const
+         return BEST_FATTN_KERNEL_NONE;
+     }
+ 
++    // LoopMap: a GGML_PREC_F32 request on the F16 MMA path selects the
++    // F32 VKQ-accumulator variant. The default mma-f16 kernel accumulates
++    // softmax-weighted V (and its online-softmax rescale) in FP16, which
++    // drifts on long key axes (ME global attention). Only the 64-head-dim,
++    // non-GQA, mask-less shape used there is instantiated; Q->ne[1] == 1 is
++    // left to the VEC decode kernel (which does not take this MMA path).
++    {
++        const bool wants_f32acc = ggml_prec_get_acc(dst) == GGML_PREC_F32;
++        float logit_softcap = 0.0f;
++        memcpy(&logit_softcap, (const float *) KQV->op_params + 2, sizeof(float));
++        const bool f32acc_supported =
++                K->ne[0] == 64 && V->ne[0] == 64 && Q->ne[0] == 64 &&
++                gqa_ratio == 1 && Q->ne[1] > 1 && !mask && !dst->src[4] && !kv_rows &&
++                !ggml_flash_attn_ext_has_bias(dst) &&
++                max_bias == 0.0f && logit_softcap == 0.0f &&
++                turing_mma_available(cc) && cc >= GGML_CUDA_CC_AMPERE;
++        if (wants_f32acc && f32acc_supported) {
++            return BEST_FATTN_KERNEL_MMA_F16_F32ACC;
++        }
++        if (wants_f32acc && Q->ne[1] > 1) {
++            static std::atomic<bool> warned{false};
++            if (!warned.exchange(true)) {
++                GGML_LOG_WARN("%s: GGML_PREC_F32 flash_attn_ext requires head_dim=64, non-GQA, "
++                              "Q->ne[1] > 1, no mask/sinks/kv_rows/bias, max_bias=0, "
++                              "logit_softcap=0 and cc >= Ampere; using the default kernel\n", __func__);
++            }
++        }
++    }
++
+     // the tile and vec kernels implement the indexed bias, the mma kernel does not
+     if (ggml_flash_attn_ext_bias_is_indexed(dst)) {
+         float logit_softcap;
+@@ -901,6 +933,7 @@ size_t ggml_cuda_flash_attn_ext_get_alloc_size(int device, const ggml_tensor * d
+     switch (kernel) {
+         case BEST_FATTN_KERNEL_TILE:
+         case BEST_FATTN_KERNEL_MMA_F16:
++        case BEST_FATTN_KERNEL_MMA_F16_F32ACC:
+             need_f16_K = true;
+             need_f16_V = true;
+             break;
+@@ -933,6 +966,19 @@ void ggml_cuda_flash_attn_ext(ggml_backend_cuda_context & ctx, ggml_tensor * dst
+         case BEST_FATTN_KERNEL_MMA_F16:
+             ggml_cuda_flash_attn_ext_mma_f16(ctx, dst);
+             break;
++        case BEST_FATTN_KERNEL_MMA_F16_F32ACC: {
++            // Mirror the upstream query-length tile selection (ncols2 = 1),
++            // except the smallest F32 tile is ncols1=16 (the ncols=8 tile
++            // is not instantiated for the F32 VKQ variant).
++            const ggml_tensor * Q = dst->src[0];
++            if (Q->ne[1] <= 16) {
++                ggml_cuda_flash_attn_ext_mma_f16_case<64, 64, 16, 1, GGML_TYPE_F16, GGML_TYPE_F16, true>(ctx, dst);
++            } else if (Q->ne[1] <= 32) {
++                ggml_cuda_flash_attn_ext_mma_f16_case<64, 64, 32, 1, GGML_TYPE_F16, GGML_TYPE_F16, true>(ctx, dst);
++            } else {
++                ggml_cuda_flash_attn_ext_mma_f16_case<64, 64, 64, 1, GGML_TYPE_F16, GGML_TYPE_F16, true>(ctx, dst);
++            }
++        } break;
+     }
+ }
+ 
+diff --git a/src/ggml-cuda/ggml-cuda.cu b/src/ggml-cuda/ggml-cuda.cu
+index fbac41f..75012ef 100644
+--- a/src/ggml-cuda/ggml-cuda.cu
++++ b/src/ggml-cuda/ggml-cuda.cu
+@@ -1875,6 +1875,10 @@ template<>
+ struct batched_mul_mat_traits<GGML_TYPE_F32> {
+     using cuda_type = float;
+     static inline const cublasComputeType_t compute_type = CUBLAS_COMPUTE_32F;
++    // loopmap patch 0005: uniform accessor. The F16 traits needs a FUNCTION
++    // (lazy env read) and a dependent `traits::compute_type()` cannot be
++    // parsed while the other specialisations expose it as a variable.
++    static inline cublasComputeType_t get_compute_type() { return CUBLAS_COMPUTE_32F; }
+     static inline const cudaDataType_t data_type = CUDA_R_32F;
+     static inline const ggml_type ggml_type_val = GGML_TYPE_F32;
+     static inline const float alpha = 1.0f;
+@@ -1889,6 +1893,8 @@ template<>
+ struct batched_mul_mat_traits<GGML_TYPE_BF16> {
+     using cuda_type = nv_bfloat16;
+     static inline const cublasComputeType_t compute_type = CUBLAS_COMPUTE_32F;
++    // loopmap patch 0005: uniform accessor (see the F32 traits).
++    static inline cublasComputeType_t get_compute_type() { return CUBLAS_COMPUTE_32F; }
+     static inline const cudaDataType_t data_type = CUDA_R_16BF;
+     static inline const ggml_type ggml_type_val = GGML_TYPE_BF16;
+     static inline const float alpha = 1.0f;
+@@ -1903,12 +1909,56 @@ template<>
+ struct batched_mul_mat_traits<GGML_TYPE_F16> {
+     using cuda_type = half;
+     static inline const cublasComputeType_t compute_type = CUBLAS_COMPUTE_16F;
++    // loopmap patch 0005: OPT-IN FP32 accumulation for F16 operands.
++    //
++    // Upstream pins CUBLAS_COMPUTE_16F here, i.e. an F16 x F16 GEMM
++    // accumulates in FP16. Over a 1024- or 4096-wide inner product that is a
++    // precision cliff, not a rounding difference.
++    //
++    // LoopMap reaches this path on BOTH shipped tiers: ggml_cuda_mul_mat()
++    // maps a quantized src0 to compute_type = GGML_TYPE_F16 (line ~2135), so
++    // every dequantized-F16 linear on CUDA accumulates in FP16; and since
++    // 2026-12-14 the f16 tier keeps its GGUF F16 weights F16 in the "f16
++    // native staging" prefixes (bb., agg., cam., fusion., ne0 >= 64), so
++    // those GEMMs run the F16 traits as well. (Historic note: when this
++    // patch was first written the f16 tier widened those weights to F32.)
++    //
++    // CUBLAS_COMPUTE_32F keeps the operands F16 (11 mantissa bits, WIDER than
++    // the TF32 path's 10) and accumulates in FP32 — the native tensor-core
++    // mode on Ampere/Ada, at no throughput cost.
++    //
++    // OPT-IN via LOOPMAP_F16_GEMM_ACC32, defaulting to upstream behaviour,
++    // because it is NOT universally better: a model whose gate floor is
++    // calibrated against the FP16 accumulator can get worse. A FUNCTION, not
++    // an inline variable: an inline static data member is dynamically
++    // initialised before main(), so getenv() there would always read an unset
++    // environment and the opt-in could never turn on.
++    static inline cublasComputeType_t get_compute_type() {
++        static const cublasComputeType_t v = [] {
++            const char * e = getenv("LOOPMAP_F16_GEMM_ACC32");
++            return (e && *e) ? CUBLAS_COMPUTE_32F : CUBLAS_COMPUTE_16F;
++        }();
++        return v;
++    }
+     static inline const cudaDataType_t data_type = CUDA_R_16F;
+     static inline const ggml_type ggml_type_val = GGML_TYPE_F16;
+     static inline const half alpha = 1.0;
+     static inline const half beta = 0.0;
+-    static inline const void* get_alpha() { static const half val = alpha; return &val; }
+-    static inline const void* get_beta() { static const half val = beta; return &val; }
++    // loopmap patch 0005: alpha/beta MUST follow the compute type —
++    // cublasGemmEx reads them as float for CUBLAS_COMPUTE_32F and as half for
++    // CUBLAS_COMPUTE_16F.
++    static inline const void* get_alpha() {
++        static const half  v16 = 1.0;
++        static const float v32 = 1.0f;
++        return get_compute_type() == CUBLAS_COMPUTE_16F ? (const void *) &v16
++                                                       : (const void *) &v32;
++    }
++    static inline const void* get_beta() {
++        static const half  v16 = 0.0;
++        static const float v32 = 0.0f;
++        return get_compute_type() == CUBLAS_COMPUTE_16F ? (const void *) &v16
++                                                       : (const void *) &v32;
++    }
+     static inline auto convert(ggml_type src_type) { return ggml_get_to_fp16_cuda(src_type); }
+     static inline auto convert_nc(ggml_type src_type) { return ggml_get_to_fp16_nc_cuda(src_type); }
+ };
+@@ -2007,17 +2057,37 @@ static void ggml_cuda_mul_mat_cublas_impl(ggml_backend_cuda_context & ctx, const
+     size_t nbd2 = dst->nb[2];
+     size_t nbd3 = dst->nb[3];
+ 
+-    cublasComputeType_t cu_compute_type = traits::compute_type;
++    // loopmap patch 0005: read the (possibly env-gated) compute type.
++    cublasComputeType_t cu_compute_type = traits::get_compute_type();
+     cudaDataType_t cu_data_type = traits::data_type;
+     cudaDataType_t cu_data_type_a = traits::data_type;
+     cudaDataType_t cu_data_type_b = traits::data_type;
+     const void * alpha = traits::get_alpha();
+     const void * beta = traits::get_beta();
+ 
++    // loopmap: selective ACC32 (loopmap_graph.cpp marks the mul_mat outputs of
++    // linears that should keep FP16 accumulation with src1 prec F32).
++    if (compute_type == GGML_TYPE_F16 &&
++        ggml_prec_get_src(dst, 1) == GGML_PREC_F32 &&
++        cu_compute_type == CUBLAS_COMPUTE_32F) {
++        cu_compute_type = CUBLAS_COMPUTE_16F;
++        static const half alpha16 = 1.0, beta16 = 0.0;
++        alpha = &alpha16;
++        beta = &beta16;
++    }
++
+     const int cc = ggml_cuda_info().devices[ctx.device].cc;
+     bool prefer_f32_output = false;
+     if (compute_type == GGML_TYPE_F16) {
+         prefer_f32_output = cc == GGML_CUDA_CC_VOLTA || GGML_CUDA_CC_IS_RDNA4(cc) || GGML_CUDA_CC_IS_CDNA(cc);
++        // loopmap patch 0005: with FP32 accumulation (ACC32) the F16 temporary
++        // still rounds every linear's output to an 11-bit mantissa AND costs a
++        // separate F16->F32 cast kernel. Write the F32 destination directly
++        // instead. LOOPMAP_NO_F16_F32OUT is the same-binary control arm.
++        if (cu_compute_type == CUBLAS_COMPUTE_32F &&
++            getenv("LOOPMAP_NO_F16_F32OUT") == nullptr) {
++            prefer_f32_output = true;
++        }
+     } else if (compute_type == GGML_TYPE_BF16) {
+         prefer_f32_output = !GGML_CUDA_CC_IS_RDNA3(cc) && !GGML_CUDA_CC_IS_RDNA4_M(cc) && !GGML_CUDA_CC_IS_CDNA(cc);
+     }
+@@ -2154,7 +2224,9 @@ static void ggml_cuda_mul_mat_cublas(ggml_backend_cuda_context & ctx, const ggml
+     }
+ 
+     const char * env_c = getenv("GGML_CUDA_CUBLAS_COMPUTE_TYPE");
+-    if (env_c != nullptr) {
++    // loopmap: an explicit GGML_PREC_F32 request (exact attention on the fast
++    // profile) is never downgraded by the env-wide compute-type knob.
++    if (env_c != nullptr && prec != GGML_PREC_F32) {
+         std::string env_cpp = env_c;
+         for (char & c : env_cpp) {
+             c = std::tolower(c);
+diff --git a/src/ggml-cuda/im2col.cu b/src/ggml-cuda/im2col.cu
+index d377f28..b8f7af3 100644
+--- a/src/ggml-cuda/im2col.cu
++++ b/src/ggml-cuda/im2col.cu
+@@ -52,6 +52,13 @@ static void im2col_cuda(const float * x, T* dst,
+     int s0,int s1,int p0,int p1,int d0,int d1, cudaStream_t stream) {
+     const int64_t IC_KH_KW = IC * KH * KW;
+     const int64_t N_OH = N * OH;
++    // loopmap patch 0003: adjacent-iow tiling, s0==1 only (the reuse needs iiw
++    // to advance by one per iow). LOOPMAP_NO_IM2COL_TP4 is the A/B control arm;
++    // set-but-empty also disables, so an "on" run must UNSET it.
++    if (s0 == 1 && getenv("LOOPMAP_NO_IM2COL_TP4") == nullptr) {
++        ggml_cuda_im2col_tp4(x, dst, IW, IH, OW, OH, KW, KH, IC, N, IC_IH_IW, IH_IW, s0, s1, p0, p1, d0, d1, stream);
++        return;
++    }
+     const int64_t KH_KW = KW*KH;
+     const int threads_per_block = MIN((int)IC_KH_KW, CUDA_IM2COL_BLOCK_SIZE);
+     dim3 block_nums(MIN(OW, MAX_GRIDDIM_Y), MIN(N_OH, MAX_GRIDDIM_Z));
+@@ -268,3 +275,119 @@ void ggml_cuda_op_im2col_3d(ggml_backend_cuda_context & ctx, ggml_tensor * dst)
+                            s0, s1, s2, p0, p1, p2, d0, d1, d2, stream);
+     }
+ }
++
++// ============================================================ patch 0003 ====
++// loopmap patch 0003: adjacent-iow tiled im2col.
++//
++// WHY: im2col_kernel gives one block exactly ONE (iow, ioh). Its 576 threads
++// (64 input channels x 9 taps, a 3x3 conv) gather 576 src elements spread over
++// 64 channel planes 1.41 MB apart, so the 9x window reuse NEVER reaches L1 and
++// the reads miss to L2. Vectorising the store alone (V=2, one warp = 128 B)
++// reached only 388 GB/s of a ~1000 GB/s part, which is what falsified the
++// write-granularity hypothesis and pointed at the reads instead.
++//
++// WHAT: give one block 4 adjacent iow. With s0==1 the taps of those iow land
++// on consecutive src elements of the SAME cache line, so the 9x reuse becomes
++// real. Microbench (RTX 4090, sm_89, bit-exact vs im2col_kernel in every case):
++//   3x3 src{594,594,64}  ->dst[576,592,592]   1826 us 271 GB/s ->  741 us 667 GB/s (2.46x)
++//   3x3 src{298,298,64}  ->dst[576,296,296]    459 us 269 GB/s ->  188 us 658 GB/s (2.44x)
++//   3x3 src{150,150,128} ->dst[1152,148,148]   206 us 301 GB/s ->   81 us 767 GB/s (2.55x)
++//   3x3 src{76,76,256}   ->dst[2304,74,74]     103 us 304 GB/s ->   42 us 738 GB/s (2.43x)
++//   1x1 src{592,592,32}  ->dst[32,592,592]     176 us 381 GB/s ->   61 us 1110 GB/s (2.91x)
++// V=1 on purpose: V=2/TP=2 measured SLOWER than V=1/TP=4 on every 3x3 shape
++// (880 vs 741 us on the largest), so the store width is not the lever — the
++// read reuse is. Only s0==1 is routed here (see the dispatch in im2col_cuda).
++//
++// LoopMap reaches this path on every s0==1 conv of the dense head: the four
++// scratch.layerN_rn 3x3 convs, both resConfUnit convs of every refinenet, the
++// refinenet out_conv 1x1 and the proj 1x1. NOT reached by the DINOv3
++// patch_embed (s0 == s1 == 14) or resize_layers.3 (stride 2).
++//
++// Bit-exact with im2col_kernel: the same elements are read in the same order
++// per dst slot and stored individually, no arithmetic is reordered or fused.
++// CONTROL ARM: LOOPMAP_NO_IM2COL_TP4, read per CALL.
++template <typename S, typename T>
++static __global__ void im2col_tp4_kernel(
++        const S * x, T * dst,
++        int64_t IC, int64_t IW, int64_t IH, int64_t OH, int64_t OW, int64_t KW, int64_t KH,
++        int64_t IC_IH_IW, int64_t IH_IW, int64_t N_OH, int64_t KH_KW, int64_t IC_KH_KW,
++        int s0, int s1, int p0, int p1, int d0, int d1) {
++    const int64_t i = threadIdx.x + blockIdx.x * blockDim.x;
++    if (i >= IC_KH_KW) {
++        return;
++    }
++
++    const int64_t iic = i / KH_KW;
++    const int64_t rem = i - iic * KH_KW;
++    const int64_t ikh = rem / KW;
++    const int64_t ikw = rem - ikh * KW;
++
++    // loop-invariant parts of the src offset
++    const int64_t c_off = iic * IC_IH_IW;
++    const int64_t kw_d  = ikw * d0;
++    const int64_t kh_d  = ikh * d1;
++
++    for (int64_t iz = blockIdx.z; iz < N_OH; iz += MAX_GRIDDIM_Z) {
++        const int64_t in  = iz / OH;
++        const int64_t ioh = iz - in * OH;
++        const int64_t h   = ioh * s1 - p1 + kh_d;
++        const bool    hok = h >= 0 && h < IH;
++
++        for (int64_t iow0 = (int64_t) blockIdx.y * 4; iow0 < OW;
++             iow0 += (int64_t) MAX_GRIDDIM_Y * 4) {
++            #pragma unroll
++            for (int t = 0; t < 4; t++) {
++                const int64_t iow = iow0 + t;
++                if (iow >= OW) {
++                    break;
++                }
++                const int64_t w = iow * s0 - p0 + kw_d;
++                const int64_t offset_dst = ((in * OH + ioh) * OW + iow) * IC_KH_KW + i;
++
++                if (!hok || w < 0 || w >= IW) {
++                    dst[offset_dst] = 0.0f;
++                } else {
++                    dst[offset_dst] = x[in * IH_IW + c_off + h * IW + w];
++                }
++            }
++        }
++    }
++
++    GGML_UNUSED(IC);
++    GGML_UNUSED(KH);
++}
++
++template <typename S, typename T>
++static void im2col_tp4_cuda(const S * x, T * dst,
++    int64_t IW, int64_t IH, int64_t OW, int64_t OH, int64_t KW, int64_t KH, int64_t IC,
++    int64_t N, int64_t IC_IH_IW, int64_t IH_IW,
++    int s0, int s1, int p0, int p1, int d0, int d1, cudaStream_t stream) {
++    const int64_t IC_KH_KW   = IC * KH * KW;
++    const int64_t N_OH       = N * OH;
++    const int64_t KH_KW      = KW * KH;
++    const int64_t num_blocks = (IC_KH_KW + CUDA_IM2COL_BLOCK_SIZE - 1) / CUDA_IM2COL_BLOCK_SIZE;
++
++    // grid.y shrinks by the tile width, so the MAX_GRIDDIM_Y wrap stays inside
++    // the kernel's stride loop exactly as in the untiled version.
++    dim3 block_nums(num_blocks, (OW + 3) / 4, MIN(N_OH, MAX_GRIDDIM_Z));
++    im2col_tp4_kernel<<<block_nums, MIN(IC_KH_KW, CUDA_IM2COL_BLOCK_SIZE), 0, stream>>>(
++        x, dst, IC, IW, IH, OH, OW, KW, KH, IC_IH_IW, IH_IW, N_OH, KH_KW, IC_KH_KW,
++        s0, s1, p0, p1, d0, d1);
++}
++
++#define LOOPMAP_IM2COL_TP4_WRAP(S_T, T_T)                                                       \
++    void ggml_cuda_im2col_tp4(const S_T * x, T_T * dst,                                          \
++                              int64_t IW, int64_t IH, int64_t OW, int64_t OH,                    \
++                              int64_t KW, int64_t KH, int64_t IC,                                \
++                              int64_t N, int64_t IC_IH_IW, int64_t IH_IW,                        \
++                              int s0, int s1, int p0, int p1, int d0, int d1,                    \
++                              cudaStream_t stream) {                                             \
++        im2col_tp4_cuda<S_T, T_T>(x, dst, IW, IH, OW, OH, KW, KH, IC, N, IC_IH_IW, IH_IW,        \
++                                  s0, s1, p0, p1, d0, d1, stream);                               \
++    }
++
++LOOPMAP_IM2COL_TP4_WRAP(float, half)
++LOOPMAP_IM2COL_TP4_WRAP(half,  half)
++LOOPMAP_IM2COL_TP4_WRAP(float, float)
++LOOPMAP_IM2COL_TP4_WRAP(half,  float)
++// ======================================================= end patch 0003 ====
+diff --git a/src/ggml-cuda/im2col.cuh b/src/ggml-cuda/im2col.cuh
+index 2da1223..4cba8b3 100644
+--- a/src/ggml-cuda/im2col.cuh
++++ b/src/ggml-cuda/im2col.cuh
+@@ -4,3 +4,23 @@
+ 
+ void ggml_cuda_op_im2col(ggml_backend_cuda_context & ctx, ggml_tensor * dst);
+ void ggml_cuda_op_im2col_3d(ggml_backend_cuda_context & ctx, ggml_tensor * dst);
++
++// loopmap patch 0003: adjacent-iow tiled im2col (bit-exact with im2col_kernel,
++// see im2col.cu for the measurement). Declared here rather than in the .cu
++// because the dispatch site inside im2col_cuda() precedes the definition.
++void ggml_cuda_im2col_tp4(const float * x, half  * dst,
++                          int64_t IW, int64_t IH, int64_t OW, int64_t OH, int64_t KW, int64_t KH, int64_t IC,
++                          int64_t N, int64_t IC_IH_IW, int64_t IH_IW,
++                          int s0, int s1, int p0, int p1, int d0, int d1, cudaStream_t stream);
++void ggml_cuda_im2col_tp4(const half  * x, half  * dst,
++                          int64_t IW, int64_t IH, int64_t OW, int64_t OH, int64_t KW, int64_t KH, int64_t IC,
++                          int64_t N, int64_t IC_IH_IW, int64_t IH_IW,
++                          int s0, int s1, int p0, int p1, int d0, int d1, cudaStream_t stream);
++void ggml_cuda_im2col_tp4(const float * x, float * dst,
++                          int64_t IW, int64_t IH, int64_t OW, int64_t OH, int64_t KW, int64_t KH, int64_t IC,
++                          int64_t N, int64_t IC_IH_IW, int64_t IH_IW,
++                          int s0, int s1, int p0, int p1, int d0, int d1, cudaStream_t stream);
++void ggml_cuda_im2col_tp4(const half  * x, float * dst,
++                          int64_t IW, int64_t IH, int64_t OW, int64_t OH, int64_t KW, int64_t KH, int64_t IC,
++                          int64_t N, int64_t IC_IH_IW, int64_t IH_IW,
++                          int s0, int s1, int p0, int p1, int d0, int d1, cudaStream_t stream);
+diff --git a/src/ggml-cuda/norm.cu b/src/ggml-cuda/norm.cu
+index f646271..069acc4 100644
+--- a/src/ggml-cuda/norm.cu
++++ b/src/ggml-cuda/norm.cu
+@@ -462,14 +462,28 @@ static void norm_f32_cuda(const float * x,
+                           const float * mul = nullptr,
+                           const float * add = nullptr) {
+     const dim3 blocks_num(nrows, MIN(nchannels, UINT16_MAX), MIN(nsamples, UINT16_MAX));
+-    if (do_multiply && ncols <= 2048) {
+-        const dim3 block_dims(256, 1, 1);
+-        norm_f32<256, do_multiply, do_add><<<blocks_num, block_dims, 32 * sizeof(float2), stream>>>(
+-            x, dst, ncols, nchannels, nsamples, stride_row, stride_channel, stride_sample, eps, mul, add);
+-    } else if (!do_multiply && ncols < 1024) {
++    // loopmap patch 0009: size the block to the ROW, not to the fused-affine
++    // flag. Upstream gives every fused norm 256 threads, so a 64-wide row
++    // (LoopMap's per-head q/k LayerNorm: 21728 rows of 64 per call, 1056 calls
++    // per inference) runs with 192 of its 256 threads idle and still pays the
++    // 32-float2 shared reduce. The kernel is unchanged; only the launch shape
++    // is, so the arithmetic is bit-identical.
++    if (ncols <= 32) {
+         const dim3 block_dims(WARP_SIZE, 1, 1);
+         norm_f32<WARP_SIZE, do_multiply, do_add><<<blocks_num, block_dims, 0, stream>>>(
+             x, dst, ncols, nchannels, nsamples, stride_row, stride_channel, stride_sample, eps, mul, add);
++    } else if (ncols <= 64) {
++        const dim3 block_dims(64, 1, 1);
++        norm_f32<64, do_multiply, do_add><<<blocks_num, block_dims, 32 * sizeof(float2), stream>>>(
++            x, dst, ncols, nchannels, nsamples, stride_row, stride_channel, stride_sample, eps, mul, add);
++    } else if (ncols <= 128) {
++        const dim3 block_dims(128, 1, 1);
++        norm_f32<128, do_multiply, do_add><<<blocks_num, block_dims, 32 * sizeof(float2), stream>>>(
++            x, dst, ncols, nchannels, nsamples, stride_row, stride_channel, stride_sample, eps, mul, add);
++    } else if (ncols <= 2048) {
++        const dim3 block_dims(256, 1, 1);
++        norm_f32<256, do_multiply, do_add><<<blocks_num, block_dims, 32 * sizeof(float2), stream>>>(
++            x, dst, ncols, nchannels, nsamples, stride_row, stride_channel, stride_sample, eps, mul, add);
+     } else {
+         const dim3 block_dims(1024, 1, 1);
+         norm_f32<1024, do_multiply, do_add><<<blocks_num, block_dims, 32 * sizeof(float2), stream>>>(
+diff --git a/src/ggml-cuda/template-instances/fattn-mma-f16-instance-f16-f16-ncols1_16-ncols2_1.cu b/src/ggml-cuda/template-instances/fattn-mma-f16-instance-f16-f16-ncols1_16-ncols2_1.cu
+index a7ed494..1307dec 100644
+--- a/src/ggml-cuda/template-instances/fattn-mma-f16-instance-f16-f16-ncols1_16-ncols2_1.cu
++++ b/src/ggml-cuda/template-instances/fattn-mma-f16-instance-f16-f16-ncols1_16-ncols2_1.cu
+@@ -4,6 +4,8 @@
+ 
+ DECL_FATTN_MMA_F16_CASE(40, 40, 16, 1, GGML_TYPE_F16, GGML_TYPE_F16);
+ DECL_FATTN_MMA_F16_CASE(64, 64, 16, 1, GGML_TYPE_F16, GGML_TYPE_F16);
++// LoopMap: F32 VKQ-accumulator variant for long-sequence attention.
++template void ggml_cuda_flash_attn_ext_mma_f16_case<64, 64, 16, 1, GGML_TYPE_F16, GGML_TYPE_F16, true>(ggml_backend_cuda_context & ctx, ggml_tensor * dst);
+ DECL_FATTN_MMA_F16_CASE(72, 72, 16, 1, GGML_TYPE_F16, GGML_TYPE_F16);
+ DECL_FATTN_MMA_F16_CASE(80, 80, 16, 1, GGML_TYPE_F16, GGML_TYPE_F16);
+ DECL_FATTN_MMA_F16_CASE(96, 96, 16, 1, GGML_TYPE_F16, GGML_TYPE_F16);
+diff --git a/src/ggml-cuda/template-instances/fattn-mma-f16-instance-f16-f16-ncols1_32-ncols2_1.cu b/src/ggml-cuda/template-instances/fattn-mma-f16-instance-f16-f16-ncols1_32-ncols2_1.cu
+index 68e7130..72a2aae 100644
+--- a/src/ggml-cuda/template-instances/fattn-mma-f16-instance-f16-f16-ncols1_32-ncols2_1.cu
++++ b/src/ggml-cuda/template-instances/fattn-mma-f16-instance-f16-f16-ncols1_32-ncols2_1.cu
+@@ -4,6 +4,8 @@
+ 
+ DECL_FATTN_MMA_F16_CASE(40, 40, 32, 1, GGML_TYPE_F16, GGML_TYPE_F16);
+ DECL_FATTN_MMA_F16_CASE(64, 64, 32, 1, GGML_TYPE_F16, GGML_TYPE_F16);
++// LoopMap: F32 VKQ-accumulator variant for long-sequence attention.
++template void ggml_cuda_flash_attn_ext_mma_f16_case<64, 64, 32, 1, GGML_TYPE_F16, GGML_TYPE_F16, true>(ggml_backend_cuda_context & ctx, ggml_tensor * dst);
+ DECL_FATTN_MMA_F16_CASE(72, 72, 32, 1, GGML_TYPE_F16, GGML_TYPE_F16);
+ DECL_FATTN_MMA_F16_CASE(80, 80, 32, 1, GGML_TYPE_F16, GGML_TYPE_F16);
+ DECL_FATTN_MMA_F16_CASE(96, 96, 32, 1, GGML_TYPE_F16, GGML_TYPE_F16);
+diff --git a/src/ggml-cuda/template-instances/fattn-mma-f16-instance-f16-f16-ncols1_64-ncols2_1.cu b/src/ggml-cuda/template-instances/fattn-mma-f16-instance-f16-f16-ncols1_64-ncols2_1.cu
+index daf4ca8..47360b1 100644
+--- a/src/ggml-cuda/template-instances/fattn-mma-f16-instance-f16-f16-ncols1_64-ncols2_1.cu
++++ b/src/ggml-cuda/template-instances/fattn-mma-f16-instance-f16-f16-ncols1_64-ncols2_1.cu
+@@ -4,6 +4,8 @@
+ 
+ DECL_FATTN_MMA_F16_CASE(40, 40, 64, 1, GGML_TYPE_F16, GGML_TYPE_F16);
+ DECL_FATTN_MMA_F16_CASE(64, 64, 64, 1, GGML_TYPE_F16, GGML_TYPE_F16);
++// LoopMap: F32 VKQ-accumulator variants for long-sequence attention (ncols1 16/32/64 in the matching files).
++template void ggml_cuda_flash_attn_ext_mma_f16_case<64, 64, 64, 1, GGML_TYPE_F16, GGML_TYPE_F16, true>(ggml_backend_cuda_context & ctx, ggml_tensor * dst);
+ DECL_FATTN_MMA_F16_CASE(72, 72, 64, 1, GGML_TYPE_F16, GGML_TYPE_F16);
+ DECL_FATTN_MMA_F16_CASE(80, 80, 64, 1, GGML_TYPE_F16, GGML_TYPE_F16);
+ DECL_FATTN_MMA_F16_CASE(96, 96, 64, 1, GGML_TYPE_F16, GGML_TYPE_F16);

@@ -1,0 +1,850 @@
+{
+  "dataset": "scannetppv2",
+  "data_root": "data/map-anything-benchmarking/scannetppv2",
+  "scenes": [
+    "95b9971d01"
+  ],
+  "frame_counts": {
+    "95b9971d01": 541
+  },
+  "resolution": "512x336",
+  "views": [
+    2,
+    4,
+    8,
+    16,
+    24,
+    32
+  ],
+  "sets_per_pair": 1,
+  "arms": [
+    "torch",
+    "cpp-cuda",
+    "cpp-vulkan"
+  ],
+  "gguf": "/home/asher/develop/code/dl/loopmap-ggml/cpp_ggml/models/gguf/loopmap-f16.gguf",
+  "cpp_fast": true,
+  "torch_f32": false,
+  "max_steps": 0,
+  "me_views": [
+    16,
+    24,
+    32,
+    48,
+    64,
+    96,
+    128
+  ],
+  "chunk_tokens": 8192,
+  "host_offload_above_patches": -1,
+  "aggregation": "sets averaged inside each view count, then view counts averaged with equal weight (paper protocol)",
+  "final": {
+    "torch": {
+      "pose_auc_1": 75.35474966050002,
+      "pose_auc_5": 94.41147398650905,
+      "pose_auc_30": 99.05849835259022,
+      "pose_ate_rmse": 0.002474716672109255,
+      "ray_dirs_err_deg": 0.10262681032893145,
+      "depth_abs_rel": 0.011298593909790119,
+      "depth_inlier_thres_103": 0.9377217888832092,
+      "pointmaps_abs_rel": 0.01567883991325895,
+      "pointmaps_inlier_thres_103": 0.9449693560600281
+    },
+    "cpp-cuda": {
+      "pose_auc_1": 89.43613782586435,
+      "pose_auc_5": 96.85345566464082,
+      "pose_auc_30": 99.47333580073763,
+      "pose_ate_rmse": 0.0025461552266559328,
+      "ray_dirs_err_deg": 0.10712423202736925,
+      "depth_abs_rel": 0.011343235615640879,
+      "depth_inlier_thres_103": 0.9365130364894867,
+      "pointmaps_abs_rel": 0.01603734213858843,
+      "pointmaps_inlier_thres_103": 0.9418853123982748
+    },
+    "cpp-vulkan": {
+      "pose_auc_1": 87.15485095393932,
+      "pose_auc_5": 96.53830506021951,
+      "pose_auc_30": 99.41745048494697,
+      "pose_ate_rmse": 0.0026651109301918216,
+      "ray_dirs_err_deg": 0.11737783043645322,
+      "depth_abs_rel": 0.011402617208659649,
+      "depth_inlier_thres_103": 0.9355880518754324,
+      "pointmaps_abs_rel": 0.016410135043164093,
+      "pointmaps_inlier_thres_103": 0.9433324734369913
+    }
+  },
+  "kstop_final": {
+    "torch": {
+      "mean": 10.5,
+      "median": 5.0,
+      "min": 4,
+      "max": 32,
+      "n": 6
+    },
+    "cpp-cuda": {
+      "mean": 10.5,
+      "median": 5.0,
+      "min": 4,
+      "max": 32,
+      "n": 6,
+      "equal_vs_torch": 6,
+      "n_vs_torch": 6,
+      "diff_hist": {
+        "0": 6
+      }
+    },
+    "cpp-vulkan": {
+      "mean": 10.5,
+      "median": 5.0,
+      "min": 4,
+      "max": 32,
+      "n": 6,
+      "equal_vs_torch": 6,
+      "n_vs_torch": 6,
+      "diff_hist": {
+        "0": 6
+      }
+    }
+  },
+  "failures": {
+    "2": {
+      "torch": 0,
+      "cpp-cuda": 0,
+      "cpp-vulkan": 0
+    },
+    "4": {
+      "torch": 0,
+      "cpp-cuda": 0,
+      "cpp-vulkan": 0
+    },
+    "8": {
+      "torch": 0,
+      "cpp-cuda": 0,
+      "cpp-vulkan": 0
+    },
+    "16": {
+      "torch": 0,
+      "cpp-cuda": 0,
+      "cpp-vulkan": 0
+    },
+    "24": {
+      "torch": 0,
+      "cpp-cuda": 0,
+      "cpp-vulkan": 0
+    },
+    "32": {
+      "torch": 0,
+      "cpp-cuda": 0,
+      "cpp-vulkan": 0
+    }
+  },
+  "per_view": {
+    "2": {
+      "scenes": [
+        "95b9971d01"
+      ],
+      "sets": 1,
+      "schedule": "plain",
+      "rows": [
+        {
+          "set": 0,
+          "scene": "95b9971d01",
+          "instances": [
+            "images/02dd3b53_DSC00754",
+            "images/02dd3b53_DSC00552"
+          ],
+          "metrics": {
+            "torch": {
+              "pointmaps_abs_rel": 0.02366485632956028,
+              "pointmaps_inlier_thres_103": 0.915167510509491,
+              "depth_abs_rel": 0.021506469696760178,
+              "depth_inlier_thres_103": 0.8654602766036987,
+              "ray_dirs_err_deg": 0.15622103959321976,
+              "pose_ate_rmse": 0.00016998095000070085,
+              "pose_auc_1": 0.0,
+              "pose_auc_5": 80.0,
+              "pose_auc_30": 96.66666666666667
+            },
+            "cpp-cuda": {
+              "pointmaps_abs_rel": 0.02433028444647789,
+              "pointmaps_inlier_thres_103": 0.909991443157196,
+              "depth_abs_rel": 0.021704986691474915,
+              "depth_inlier_thres_103": 0.8707650899887085,
+              "ray_dirs_err_deg": 0.16143368929624557,
+              "pose_ate_rmse": 0.00024065554827485232,
+              "pose_auc_1": 100.0,
+              "pose_auc_5": 100.0,
+              "pose_auc_30": 100.0
+            },
+            "cpp-vulkan": {
+              "pointmaps_abs_rel": 0.02442016452550888,
+              "pointmaps_inlier_thres_103": 0.9094400405883789,
+              "depth_abs_rel": 0.022074291482567787,
+              "depth_inlier_thres_103": 0.8705872893333435,
+              "ray_dirs_err_deg": 0.15472525358200073,
+              "pose_ate_rmse": 0.00019727407193735998,
+              "pose_auc_1": 100.0,
+              "pose_auc_5": 100.0,
+              "pose_auc_30": 100.0
+            }
+          },
+          "kstop": {
+            "torch": 4,
+            "cpp-cuda": 4,
+            "cpp-vulkan": 4
+          },
+          "signals": {
+            "torch": [
+              0.7546786069869995,
+              0.28348875045776367,
+              0.12847614288330078
+            ],
+            "cpp-cuda": [
+              0.753355622,
+              0.276225865,
+              0.124209665
+            ],
+            "cpp-vulkan": [
+              0.752953529,
+              0.277307808,
+              0.124754995
+            ]
+          },
+          "error": {},
+          "stop_steps": {
+            "cpp-cuda": [
+              4
+            ],
+            "cpp-vulkan": [
+              4
+            ],
+            "torch": [
+              4
+            ]
+          }
+        }
+      ]
+    },
+    "4": {
+      "scenes": [
+        "95b9971d01"
+      ],
+      "sets": 1,
+      "schedule": "plain",
+      "rows": [
+        {
+          "set": 0,
+          "scene": "95b9971d01",
+          "instances": [
+            "images/02dd3b53_DSC00754",
+            "images/02dd3b53_DSC00552",
+            "images/02dd3b53_DSC00471",
+            "images/02dd3b53_DSC00477"
+          ],
+          "metrics": {
+            "torch": {
+              "pointmaps_abs_rel": 0.015545097179710865,
+              "pointmaps_inlier_thres_103": 0.9546270370483398,
+              "depth_abs_rel": 0.010711392387747765,
+              "depth_inlier_thres_103": 0.9493311643600464,
+              "ray_dirs_err_deg": 0.08991222456097603,
+              "pose_ate_rmse": 0.0018631647978451125,
+              "pose_auc_1": 100.0,
+              "pose_auc_5": 100.0,
+              "pose_auc_30": 100.0
+            },
+            "cpp-cuda": {
+              "pointmaps_abs_rel": 0.015703445300459862,
+              "pointmaps_inlier_thres_103": 0.949732780456543,
+              "depth_abs_rel": 0.010697453282773495,
+              "depth_inlier_thres_103": 0.9436427354812622,
+              "ray_dirs_err_deg": 0.09008468501269817,
+              "pose_ate_rmse": 0.0018727237902667086,
+              "pose_auc_1": 83.33333333333334,
+              "pose_auc_5": 96.66666666666669,
+              "pose_auc_30": 99.44444444444446
+            },
+            "cpp-vulkan": {
+              "pointmaps_abs_rel": 0.01568068563938141,
+              "pointmaps_inlier_thres_103": 0.9535448551177979,
+              "depth_abs_rel": 0.010740065015852451,
+              "depth_inlier_thres_103": 0.9419679641723633,
+              "ray_dirs_err_deg": 0.09895301796495914,
+              "pose_ate_rmse": 0.0020746003973837724,
+              "pose_auc_1": 83.33333333333334,
+              "pose_auc_5": 96.66666666666669,
+              "pose_auc_30": 99.44444444444446
+            }
+          },
+          "kstop": {
+            "torch": 4,
+            "cpp-cuda": 4,
+            "cpp-vulkan": 4
+          },
+          "signals": {
+            "torch": [
+              0.6963241696357727,
+              0.2401525229215622,
+              0.12182057648897171
+            ],
+            "cpp-cuda": [
+              0.702411175,
+              0.234324425,
+              0.115852855
+            ],
+            "cpp-vulkan": [
+              0.702764928,
+              0.236786038,
+              0.115655199
+            ]
+          },
+          "error": {},
+          "stop_steps": {
+            "cpp-cuda": [
+              4
+            ],
+            "cpp-vulkan": [
+              4
+            ],
+            "torch": [
+              4
+            ]
+          }
+        }
+      ]
+    },
+    "8": {
+      "scenes": [
+        "95b9971d01"
+      ],
+      "sets": 1,
+      "schedule": "plain",
+      "rows": [
+        {
+          "set": 0,
+          "scene": "95b9971d01",
+          "instances": [
+            "images/02dd3b53_DSC00754",
+            "images/02dd3b53_DSC00552",
+            "images/02dd3b53_DSC00471",
+            "images/02dd3b53_DSC00477",
+            "images/02dd3b53_DSC00311",
+            "images/02dd3b53_DSC00583",
+            "images/02dd3b53_DSC00492",
+            "images/02dd3b53_DSC00790"
+          ],
+          "metrics": {
+            "torch": {
+              "pointmaps_abs_rel": 0.015132861211895943,
+              "pointmaps_inlier_thres_103": 0.9378694295883179,
+              "depth_abs_rel": 0.010256461799144745,
+              "depth_inlier_thres_103": 0.9275760650634766,
+              "ray_dirs_err_deg": 0.08966167271137238,
+              "pose_ate_rmse": 0.003895733067130776,
+              "pose_auc_1": 85.71428571428571,
+              "pose_auc_5": 95.71428571428571,
+              "pose_auc_30": 99.28571428571428
+            },
+            "cpp-cuda": {
+              "pointmaps_abs_rel": 0.015176858752965927,
+              "pointmaps_inlier_thres_103": 0.933691143989563,
+              "depth_abs_rel": 0.010212963446974754,
+              "depth_inlier_thres_103": 0.9279472827911377,
+              "ray_dirs_err_deg": 0.09040453191846609,
+              "pose_ate_rmse": 0.0040590370424801025,
+              "pose_auc_1": 89.28571428571429,
+              "pose_auc_5": 95.0,
+              "pose_auc_30": 99.16666666666667
+            },
+            "cpp-vulkan": {
+              "pointmaps_abs_rel": 0.015453845262527466,
+              "pointmaps_inlier_thres_103": 0.9311782121658325,
+              "depth_abs_rel": 0.010257827118039131,
+              "depth_inlier_thres_103": 0.92630934715271,
+              "ray_dirs_err_deg": 0.0904983663931489,
+              "pose_ate_rmse": 0.004197903976972405,
+              "pose_auc_1": 85.71428571428571,
+              "pose_auc_5": 95.71428571428571,
+              "pose_auc_30": 99.28571428571428
+            }
+          },
+          "kstop": {
+            "torch": 4,
+            "cpp-cuda": 4,
+            "cpp-vulkan": 4
+          },
+          "signals": {
+            "torch": [
+              0.8228332996368408,
+              0.33068418502807617,
+              0.16194340586662292
+            ],
+            "cpp-cuda": [
+              0.833204746,
+              0.333640397,
+              0.15550144
+            ],
+            "cpp-vulkan": [
+              0.826591253,
+              0.333644092,
+              0.157181919
+            ]
+          },
+          "error": {},
+          "stop_steps": {
+            "cpp-cuda": [
+              4
+            ],
+            "cpp-vulkan": [
+              4
+            ],
+            "torch": [
+              4
+            ]
+          }
+        }
+      ]
+    },
+    "16": {
+      "scenes": [
+        "95b9971d01"
+      ],
+      "sets": 1,
+      "schedule": "memory-efficient",
+      "rows": [
+        {
+          "set": 0,
+          "scene": "95b9971d01",
+          "instances": [
+            "images/02dd3b53_DSC00754",
+            "images/02dd3b53_DSC00552",
+            "images/02dd3b53_DSC00471",
+            "images/02dd3b53_DSC00477",
+            "images/02dd3b53_DSC00311",
+            "images/02dd3b53_DSC00583",
+            "images/02dd3b53_DSC00492",
+            "images/02dd3b53_DSC00790",
+            "images/02dd3b53_DSC00435",
+            "images/02dd3b53_DSC00368",
+            "images/02dd3b53_DSC00418",
+            "images/02dd3b53_DSC00425",
+            "images/02dd3b53_DSC00440",
+            "images/02dd3b53_DSC00573",
+            "images/02dd3b53_DSC00474",
+            "images/02dd3b53_DSC00560"
+          ],
+          "metrics": {
+            "torch": {
+              "pointmaps_abs_rel": 0.013724676333367825,
+              "pointmaps_inlier_thres_103": 0.9572615027427673,
+              "depth_abs_rel": 0.008162794634699821,
+              "depth_inlier_thres_103": 0.9588779211044312,
+              "ray_dirs_err_deg": 0.09004164952784777,
+              "pose_ate_rmse": 0.0030672220583529003,
+              "pose_auc_1": 85.83333333333333,
+              "pose_auc_5": 96.0,
+              "pose_auc_30": 99.33333333333333
+            },
+            "cpp-cuda": {
+              "pointmaps_abs_rel": 0.014570421539247036,
+              "pointmaps_inlier_thres_103": 0.9539555907249451,
+              "depth_abs_rel": 0.008325932547450066,
+              "depth_inlier_thres_103": 0.9537853598594666,
+              "ray_dirs_err_deg": 0.10159841319546103,
+              "pose_ate_rmse": 0.0029877575134625097,
+              "pose_auc_1": 85.83333333333333,
+              "pose_auc_5": 95.66666666666667,
+              "pose_auc_30": 99.27777777777777
+            },
+            "cpp-vulkan": {
+              "pointmaps_abs_rel": 0.01433253288269043,
+              "pointmaps_inlier_thres_103": 0.9543834328651428,
+              "depth_abs_rel": 0.008231163956224918,
+              "depth_inlier_thres_103": 0.9555991888046265,
+              "ray_dirs_err_deg": 0.11503071058541536,
+              "pose_ate_rmse": 0.003232680059311918,
+              "pose_auc_1": 80.83333333333333,
+              "pose_auc_5": 94.83333333333334,
+              "pose_auc_30": 99.13888888888889
+            }
+          },
+          "kstop": {
+            "torch": 6,
+            "cpp-cuda": 6,
+            "cpp-vulkan": 6
+          },
+          "signals": {
+            "torch": [
+              0.9178028106689453,
+              0.4134292006492615,
+              0.284328818321228,
+              0.22063009440898895,
+              0.16990485787391663
+            ],
+            "cpp-cuda": [
+              0.932595134,
+              0.429008305,
+              0.292038649,
+              0.221938685,
+              0.172036201
+            ],
+            "cpp-vulkan": [
+              0.922967136,
+              0.422148973,
+              0.288091242,
+              0.221104532,
+              0.172293738
+            ]
+          },
+          "error": {},
+          "stop_steps": {
+            "cpp-cuda": [
+              6
+            ],
+            "cpp-vulkan": [
+              6
+            ],
+            "torch": [
+              6
+            ]
+          }
+        }
+      ]
+    },
+    "24": {
+      "scenes": [
+        "95b9971d01"
+      ],
+      "sets": 1,
+      "schedule": "memory-efficient",
+      "rows": [
+        {
+          "set": 0,
+          "scene": "95b9971d01",
+          "instances": [
+            "images/02dd3b53_DSC00754",
+            "images/02dd3b53_DSC00552",
+            "images/02dd3b53_DSC00471",
+            "images/02dd3b53_DSC00477",
+            "images/02dd3b53_DSC00311",
+            "images/02dd3b53_DSC00583",
+            "images/02dd3b53_DSC00492",
+            "images/02dd3b53_DSC00790",
+            "images/02dd3b53_DSC00435",
+            "images/02dd3b53_DSC00368",
+            "images/02dd3b53_DSC00418",
+            "images/02dd3b53_DSC00425",
+            "images/02dd3b53_DSC00440",
+            "images/02dd3b53_DSC00573",
+            "images/02dd3b53_DSC00474",
+            "images/02dd3b53_DSC00560",
+            "images/02dd3b53_DSC00543",
+            "images/02dd3b53_DSC00677",
+            "images/02dd3b53_DSC00282",
+            "images/02dd3b53_DSC00499",
+            "images/02dd3b53_DSC00782",
+            "images/02dd3b53_DSC00287",
+            "images/02dd3b53_DSC00599",
+            "images/02dd3b53_DSC00337"
+          ],
+          "metrics": {
+            "torch": {
+              "pointmaps_abs_rel": 0.012212839908897877,
+              "pointmaps_inlier_thres_103": 0.9540929198265076,
+              "depth_abs_rel": 0.00874560046941042,
+              "depth_inlier_thres_103": 0.9645451903343201,
+              "ray_dirs_err_deg": 0.09299666651835044,
+              "pose_ate_rmse": 0.00296172744860523,
+              "pose_auc_1": 89.85507246376811,
+              "pose_auc_5": 97.17391304347827,
+              "pose_auc_30": 99.52898550724638
+            },
+            "cpp-cuda": {
+              "pointmaps_abs_rel": 0.01251767948269844,
+              "pointmaps_inlier_thres_103": 0.9568274021148682,
+              "depth_abs_rel": 0.008709028363227844,
+              "depth_inlier_thres_103": 0.9621153473854065,
+              "ray_dirs_err_deg": 0.09833995439112186,
+              "pose_ate_rmse": 0.0030511097969588203,
+              "pose_auc_1": 88.04347826086956,
+              "pose_auc_5": 96.81159420289856,
+              "pose_auc_30": 99.46859903381643
+            },
+            "cpp-vulkan": {
+              "pointmaps_abs_rel": 0.013568677008152008,
+              "pointmaps_inlier_thres_103": 0.9646565318107605,
+              "depth_abs_rel": 0.008739693090319633,
+              "depth_inlier_thres_103": 0.962640106678009,
+              "ray_dirs_err_deg": 0.12139310780912638,
+              "pose_ate_rmse": 0.0031631610829502567,
+              "pose_auc_1": 85.14492753623189,
+              "pose_auc_5": 95.3623188405797,
+              "pose_auc_30": 99.22705314009661
+            }
+          },
+          "kstop": {
+            "torch": 13,
+            "cpp-cuda": 13,
+            "cpp-vulkan": 13
+          },
+          "signals": {
+            "torch": [
+              1.3579578399658203,
+              0.8688540458679199,
+              0.7122622728347778,
+              0.600507915019989,
+              0.5165989398956299,
+              0.46123772859573364,
+              0.39845171570777893,
+              0.33739519119262695,
+              0.2867186367511749,
+              0.24894991517066956,
+              0.217122882604599,
+              0.19152145087718964
+            ],
+            "cpp-cuda": [
+              1.38695931,
+              0.891671777,
+              0.732518971,
+              0.610668838,
+              0.531960011,
+              0.473234534,
+              0.403425276,
+              0.334595054,
+              0.283203155,
+              0.24465014,
+              0.212520331,
+              0.18759042
+            ],
+            "cpp-vulkan": [
+              1.36369753,
+              0.873183727,
+              0.714806616,
+              0.600325644,
+              0.517617762,
+              0.463087201,
+              0.399724126,
+              0.336696863,
+              0.283091813,
+              0.244475722,
+              0.212667376,
+              0.187146232
+            ]
+          },
+          "error": {},
+          "stop_steps": {
+            "cpp-cuda": [
+              13
+            ],
+            "cpp-vulkan": [
+              13
+            ],
+            "torch": [
+              13
+            ]
+          }
+        }
+      ]
+    },
+    "32": {
+      "scenes": [
+        "95b9971d01"
+      ],
+      "sets": 1,
+      "schedule": "memory-efficient",
+      "rows": [
+        {
+          "set": 0,
+          "scene": "95b9971d01",
+          "instances": [
+            "images/02dd3b53_DSC00754",
+            "images/02dd3b53_DSC00552",
+            "images/02dd3b53_DSC00471",
+            "images/02dd3b53_DSC00477",
+            "images/02dd3b53_DSC00311",
+            "images/02dd3b53_DSC00583",
+            "images/02dd3b53_DSC00492",
+            "images/02dd3b53_DSC00790",
+            "images/02dd3b53_DSC00435",
+            "images/02dd3b53_DSC00368",
+            "images/02dd3b53_DSC00418",
+            "images/02dd3b53_DSC00425",
+            "images/02dd3b53_DSC00440",
+            "images/02dd3b53_DSC00573",
+            "images/02dd3b53_DSC00474",
+            "images/02dd3b53_DSC00560",
+            "images/02dd3b53_DSC00543",
+            "images/02dd3b53_DSC00677",
+            "images/02dd3b53_DSC00282",
+            "images/02dd3b53_DSC00499",
+            "images/02dd3b53_DSC00782",
+            "images/02dd3b53_DSC00287",
+            "images/02dd3b53_DSC00599",
+            "images/02dd3b53_DSC00337",
+            "images/02dd3b53_DSC00571",
+            "images/02dd3b53_DSC00654",
+            "images/02dd3b53_DSC00527",
+            "images/02dd3b53_DSC00642",
+            "images/02dd3b53_DSC00525",
+            "images/02dd3b53_DSC00653",
+            "images/02dd3b53_DSC00460",
+            "images/02dd3b53_DSC00319"
+          ],
+          "metrics": {
+            "torch": {
+              "pointmaps_abs_rel": 0.01379270851612091,
+              "pointmaps_inlier_thres_103": 0.9507977366447449,
+              "depth_abs_rel": 0.008408844470977783,
+              "depth_inlier_thres_103": 0.9605401158332825,
+              "ray_dirs_err_deg": 0.0969276090618223,
+              "pose_ate_rmse": 0.00289047171072081,
+              "pose_auc_1": 90.7258064516129,
+              "pose_auc_5": 97.58064516129032,
+              "pose_auc_30": 99.53629032258064
+            },
+            "cpp-cuda": {
+              "pointmaps_abs_rel": 0.013925363309681416,
+              "pointmaps_inlier_thres_103": 0.9471135139465332,
+              "depth_abs_rel": 0.008409049361944199,
+              "depth_inlier_thres_103": 0.9608224034309387,
+              "ray_dirs_err_deg": 0.1008841183502227,
+              "pose_ate_rmse": 0.0030656476684926036,
+              "pose_auc_1": 90.12096774193549,
+              "pose_auc_5": 96.97580645161293,
+              "pose_auc_30": 99.48252688172045
+            },
+            "cpp-vulkan": {
+              "pointmaps_abs_rel": 0.015004904940724373,
+              "pointmaps_inlier_thres_103": 0.9467917680740356,
+              "depth_abs_rel": 0.008372662588953972,
+              "depth_inlier_thres_103": 0.9564244151115417,
+              "ray_dirs_err_deg": 0.12366652628406882,
+              "pose_ate_rmse": 0.0031250459925952177,
+              "pose_auc_1": 87.90322580645162,
+              "pose_auc_5": 96.65322580645162,
+              "pose_auc_30": 99.40860215053765
+            }
+          },
+          "kstop": {
+            "torch": 32,
+            "cpp-cuda": 32,
+            "cpp-vulkan": 32
+          },
+          "signals": {
+            "torch": [
+              1.1542483568191528,
+              0.7384655475616455,
+              0.6401839852333069,
+              0.5734946727752686,
+              0.5357391834259033,
+              0.52247554063797,
+              0.49570542573928833,
+              0.48577019572257996,
+              0.4714917838573456,
+              0.44519683718681335,
+              0.41054368019104004,
+              0.3797517418861389,
+              0.3589083254337311,
+              0.3454180359840393,
+              0.33698615431785583,
+              0.337210476398468,
+              0.34609535336494446,
+              0.349770724773407,
+              0.34653574228286743,
+              0.35387563705444336,
+              0.38171494007110596,
+              0.4316665530204773,
+              0.5178821682929993,
+              0.6738909482955933,
+              0.9665008187294006,
+              1.5592964887619019,
+              2.5417098999023438,
+              2.8618180751800537,
+              2.3104920387268066,
+              1.7886830568313599,
+              1.2947715520858765
+            ],
+            "cpp-cuda": [
+              1.19309926,
+              0.776667953,
+              0.673835695,
+              0.605868757,
+              0.57508117,
+              0.553972006,
+              0.532001019,
+              0.522534966,
+              0.493273854,
+              0.455110192,
+              0.420268297,
+              0.397361666,
+              0.383479118,
+              0.377476692,
+              0.384719908,
+              0.389137328,
+              0.386270046,
+              0.393575341,
+              0.426383346,
+              0.490506232,
+              0.604147315,
+              0.817147851,
+              1.23902333,
+              2.06025195,
+              2.88629842,
+              2.62400174,
+              2.03441811,
+              1.53298938,
+              1.09985924,
+              0.916108727,
+              0.829298854
+            ],
+            "cpp-vulkan": [
+              1.15943027,
+              0.742098451,
+              0.64362371,
+              0.577929497,
+              0.539324164,
+              0.52416724,
+              0.499864489,
+              0.48928082,
+              0.472610295,
+              0.441601217,
+              0.40602386,
+              0.377254397,
+              0.355981469,
+              0.341675818,
+              0.33502087,
+              0.335642755,
+              0.344025642,
+              0.344347775,
+              0.343085974,
+              0.351214141,
+              0.381109416,
+              0.435961485,
+              0.527692437,
+              0.693703949,
+              1.00877428,
+              1.64624846,
+              2.63554978,
+              2.83143282,
+              2.25671887,
+              1.73537731,
+              1.24400651
+            ]
+          },
+          "error": {},
+          "stop_steps": {
+            "cpp-cuda": [
+              32
+            ],
+            "cpp-vulkan": [
+              32
+            ],
+            "torch": [
+              32
+            ]
+          }
+        }
+      ]
+    }
+  }
+}

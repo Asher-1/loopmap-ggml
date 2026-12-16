@@ -1,0 +1,1372 @@
+{
+  "dataset": "scannetppv2",
+  "dataset_kind": "scannetppv2",
+  "covisibility_thres": 0.25,
+  "min_scene_fraction": 0.3333333333333333,
+  "skipped_views": {},
+  "data_root": "/home/asher/develop/code/dl/loopmap-ggml/cpp_ggml/data/map-anything-benchmarking/scannetppv2",
+  "scenes": [
+    "95b9971d01"
+  ],
+  "frame_counts": {
+    "95b9971d01": 541
+  },
+  "resolution": "512x336",
+  "views": [
+    2,
+    4,
+    8,
+    16,
+    24,
+    32,
+    48,
+    64,
+    96,
+    128
+  ],
+  "sets_per_pair": 1,
+  "arms": [
+    "torch",
+    "cpp-cuda",
+    "cpp-vulkan"
+  ],
+  "gguf": "/home/asher/develop/code/dl/loopmap-ggml/cpp_ggml/models/gguf/loopmap-f16.gguf",
+  "cpp_fast": true,
+  "torch_f32": false,
+  "torch_tf32": false,
+  "no_adaptive": true,
+  "max_steps": 1,
+  "me_views": [
+    16,
+    24,
+    32,
+    48,
+    64,
+    96,
+    128
+  ],
+  "chunk_tokens": 8192,
+  "host_offload_above_patches": 65536,
+  "aggregation": "sets averaged inside each view count, then view counts averaged with equal weight (paper protocol)",
+  "provenance": {
+    "timestamp_utc": "2026-12-16T11:21:22+00:00",
+    "argv": [
+      "cpp_ggml/scripts/bench_tdx_wai.py",
+      "--dataset",
+      "scannetppv2",
+      "--data-root",
+      "/home/asher/develop/code/dl/loopmap-ggml/cpp_ggml/data/map-anything-benchmarking/scannetppv2",
+      "--metadata-dir",
+      "/home/asher/develop/code/dl/loopmap-ggml/cpp_ggml/data/map-anything-benchmarking/metadata",
+      "--arms",
+      "torch,cpp-cuda,cpp-vulkan",
+      "--cpp-fast",
+      "--host-offload-above-patches",
+      "65536",
+      "--no-adaptive",
+      "--max-steps",
+      "1",
+      "--out",
+      "cpp_ggml/benchmarks/results/bench_tdx_scannetpp_views2_128_k1.md"
+    ],
+    "cwd": "/home/asher/develop/code/dl/loopmap-ggml",
+    "python": {
+      "executable": "/home/asher/anaconda3/envs/python3.13/bin/python",
+      "version": "3.13.9",
+      "torch": "2.7.1+cu126"
+    },
+    "repo_git": {
+      "head": "b64d4a073432a42e86affbedd3b94d18db31d153",
+      "dirty": true
+    },
+    "ggml_git": {
+      "head": "4b326040f9303c302abf1ab9703261be2286b167",
+      "dirty": true
+    },
+    "gguf": {
+      "path": "/home/asher/develop/code/dl/loopmap-ggml/cpp_ggml/models/gguf/loopmap-f16.gguf",
+      "sha256": "952a30a1f5ad288e00292707ffc5d018c8f18eb37539b7ecb89ba9b5f5aab3d7"
+    },
+    "cpp_binaries": {
+      "cpp-cuda": {
+        "path": "/home/asher/develop/code/dl/loopmap-ggml/cpp_ggml/build-cuda/bin/loopmap-cli",
+        "device": "cuda",
+        "sha256": "d29bef95d7c76fdfc1a596420c8e17ac2ebe072e59decc1da39a9c20f4258a88"
+      },
+      "cpp-vulkan": {
+        "path": "/home/asher/develop/code/dl/loopmap-ggml/cpp_ggml/build-vulkan/bin/loopmap-cli",
+        "device": "vulkan",
+        "sha256": "16cf32fc017772ae408d8becaf235e556fed99f0404916ef5da795cca74f9e16"
+      }
+    },
+    "env": {},
+    "control_arms": {
+      "cuda_me_fa_f32acc": true,
+      "vk_me_fa_acc32": true
+    }
+  },
+  "final": {
+    "torch": {
+      "pose_auc_1": 77.13486722349687,
+      "pose_auc_5": 92.90716264203655,
+      "pose_auc_30": 98.72220311751835,
+      "pose_ate_rmse": 0.003262924707033003,
+      "ray_dirs_err_deg": 0.12038474444610378,
+      "depth_abs_rel": 0.010131001751869918,
+      "depth_inlier_thres_103": 0.9402255117893219,
+      "pointmaps_abs_rel": 0.013878612220287323,
+      "pointmaps_inlier_thres_103": 0.9461740493774414
+    },
+    "cpp-cuda": {
+      "pose_auc_1": 77.30531642530607,
+      "pose_auc_5": 92.87472407251424,
+      "pose_auc_30": 98.7044361349069,
+      "pose_ate_rmse": 0.0033682698113076067,
+      "ray_dirs_err_deg": 0.12215398291979607,
+      "depth_abs_rel": 0.010201575327664613,
+      "depth_inlier_thres_103": 0.9382737457752228,
+      "pointmaps_abs_rel": 0.014096615836024284,
+      "pointmaps_inlier_thres_103": 0.9457099497318268
+    },
+    "cpp-vulkan": {
+      "pose_auc_1": 77.01795628236337,
+      "pose_auc_5": 92.88998702361768,
+      "pose_auc_30": 98.64979368886955,
+      "pose_ate_rmse": 0.0033070264093741767,
+      "ray_dirs_err_deg": 0.12372189377395748,
+      "depth_abs_rel": 0.010252186469733715,
+      "depth_inlier_thres_103": 0.9374700903892517,
+      "pointmaps_abs_rel": 0.014126714970916509,
+      "pointmaps_inlier_thres_103": 0.9446885228157044
+    }
+  },
+  "kstop_final": {
+    "torch": {
+      "mean": 1.0,
+      "median": 1.0,
+      "min": 1,
+      "max": 1,
+      "n": 10
+    },
+    "cpp-cuda": {
+      "mean": 1.0,
+      "median": 1.0,
+      "min": 1,
+      "max": 1,
+      "n": 10,
+      "equal_vs_torch": 10,
+      "n_vs_torch": 10,
+      "diff_hist": {
+        "0": 10
+      }
+    },
+    "cpp-vulkan": {
+      "mean": 1.0,
+      "median": 1.0,
+      "min": 1,
+      "max": 1,
+      "n": 10,
+      "equal_vs_torch": 10,
+      "n_vs_torch": 10,
+      "diff_hist": {
+        "0": 10
+      }
+    }
+  },
+  "failures": {
+    "2": {
+      "torch": 0,
+      "cpp-cuda": 0,
+      "cpp-vulkan": 0
+    },
+    "4": {
+      "torch": 0,
+      "cpp-cuda": 0,
+      "cpp-vulkan": 0
+    },
+    "8": {
+      "torch": 0,
+      "cpp-cuda": 0,
+      "cpp-vulkan": 0
+    },
+    "16": {
+      "torch": 0,
+      "cpp-cuda": 0,
+      "cpp-vulkan": 0
+    },
+    "24": {
+      "torch": 0,
+      "cpp-cuda": 0,
+      "cpp-vulkan": 0
+    },
+    "32": {
+      "torch": 0,
+      "cpp-cuda": 0,
+      "cpp-vulkan": 0
+    },
+    "48": {
+      "torch": 0,
+      "cpp-cuda": 0,
+      "cpp-vulkan": 0
+    },
+    "64": {
+      "torch": 0,
+      "cpp-cuda": 0,
+      "cpp-vulkan": 0
+    },
+    "96": {
+      "torch": 0,
+      "cpp-cuda": 0,
+      "cpp-vulkan": 0
+    },
+    "128": {
+      "torch": 0,
+      "cpp-cuda": 0,
+      "cpp-vulkan": 0
+    }
+  },
+  "per_view": {
+    "2": {
+      "scenes": [
+        "95b9971d01"
+      ],
+      "sets": 1,
+      "schedule": "plain",
+      "rows": [
+        {
+          "set": 0,
+          "scene": "95b9971d01",
+          "instances": [
+            "images/02dd3b53_DSC00754",
+            "images/02dd3b53_DSC00553"
+          ],
+          "metrics": {
+            "torch": {
+              "pointmaps_abs_rel": 0.018527530133724213,
+              "pointmaps_inlier_thres_103": 0.9268918633460999,
+              "depth_abs_rel": 0.01920335739850998,
+              "depth_inlier_thres_103": 0.8439664840698242,
+              "ray_dirs_err_deg": 0.29956454038619995,
+              "pose_ate_rmse": 0.0063547652920939324,
+              "pose_auc_1": 0.0,
+              "pose_auc_5": 80.0,
+              "pose_auc_30": 96.66666666666667
+            },
+            "cpp-cuda": {
+              "pointmaps_abs_rel": 0.018820689991116524,
+              "pointmaps_inlier_thres_103": 0.9298117756843567,
+              "depth_abs_rel": 0.019076906144618988,
+              "depth_inlier_thres_103": 0.8416523933410645,
+              "ray_dirs_err_deg": 0.3009343445301056,
+              "pose_ate_rmse": 0.006172588267215324,
+              "pose_auc_1": 0.0,
+              "pose_auc_5": 80.0,
+              "pose_auc_30": 96.66666666666667
+            },
+            "cpp-vulkan": {
+              "pointmaps_abs_rel": 0.018904518336057663,
+              "pointmaps_inlier_thres_103": 0.9290008544921875,
+              "depth_abs_rel": 0.019120410084724426,
+              "depth_inlier_thres_103": 0.8413774371147156,
+              "ray_dirs_err_deg": 0.30767616629600525,
+              "pose_ate_rmse": 0.006256604235789829,
+              "pose_auc_1": 0.0,
+              "pose_auc_5": 80.0,
+              "pose_auc_30": 96.66666666666667
+            }
+          },
+          "kstop": {
+            "torch": 1,
+            "cpp-cuda": 1,
+            "cpp-vulkan": 1
+          },
+          "signals": {
+            "torch": [],
+            "cpp-cuda": [],
+            "cpp-vulkan": []
+          },
+          "error": {},
+          "stop_steps": {
+            "cpp-cuda": [
+              1
+            ],
+            "cpp-vulkan": [
+              1
+            ],
+            "torch": [
+              1
+            ]
+          }
+        }
+      ]
+    },
+    "4": {
+      "scenes": [
+        "95b9971d01"
+      ],
+      "sets": 1,
+      "schedule": "plain",
+      "rows": [
+        {
+          "set": 0,
+          "scene": "95b9971d01",
+          "instances": [
+            "images/02dd3b53_DSC00754",
+            "images/02dd3b53_DSC00553",
+            "images/02dd3b53_DSC00481",
+            "images/02dd3b53_DSC00461"
+          ],
+          "metrics": {
+            "torch": {
+              "pointmaps_abs_rel": 0.016910245642066002,
+              "pointmaps_inlier_thres_103": 0.9268351197242737,
+              "depth_abs_rel": 0.010594461113214493,
+              "depth_inlier_thres_103": 0.9292952418327332,
+              "ray_dirs_err_deg": 0.09523359313607216,
+              "pose_ate_rmse": 0.002606201732578332,
+              "pose_auc_1": 83.33333333333334,
+              "pose_auc_5": 83.33333333333334,
+              "pose_auc_30": 96.66666666666667
+            },
+            "cpp-cuda": {
+              "pointmaps_abs_rel": 0.017510153353214264,
+              "pointmaps_inlier_thres_103": 0.9280832409858704,
+              "depth_abs_rel": 0.010798732750117779,
+              "depth_inlier_thres_103": 0.9299467206001282,
+              "ray_dirs_err_deg": 0.09546152129769325,
+              "pose_ate_rmse": 0.0026542668558284317,
+              "pose_auc_1": 83.33333333333334,
+              "pose_auc_5": 83.33333333333334,
+              "pose_auc_30": 96.66666666666667
+            },
+            "cpp-vulkan": {
+              "pointmaps_abs_rel": 0.017329977825284004,
+              "pointmaps_inlier_thres_103": 0.9285348057746887,
+              "depth_abs_rel": 0.010721862316131592,
+              "depth_inlier_thres_103": 0.931065559387207,
+              "ray_dirs_err_deg": 0.09566044062376022,
+              "pose_ate_rmse": 0.0026311326873205993,
+              "pose_auc_1": 83.33333333333334,
+              "pose_auc_5": 83.33333333333334,
+              "pose_auc_30": 96.11111111111111
+            }
+          },
+          "kstop": {
+            "torch": 1,
+            "cpp-cuda": 1,
+            "cpp-vulkan": 1
+          },
+          "signals": {
+            "torch": [],
+            "cpp-cuda": [],
+            "cpp-vulkan": []
+          },
+          "error": {},
+          "stop_steps": {
+            "cpp-cuda": [
+              1
+            ],
+            "cpp-vulkan": [
+              1
+            ],
+            "torch": [
+              1
+            ]
+          }
+        }
+      ]
+    },
+    "8": {
+      "scenes": [
+        "95b9971d01"
+      ],
+      "sets": 1,
+      "schedule": "plain",
+      "rows": [
+        {
+          "set": 0,
+          "scene": "95b9971d01",
+          "instances": [
+            "images/02dd3b53_DSC00754",
+            "images/02dd3b53_DSC00553",
+            "images/02dd3b53_DSC00481",
+            "images/02dd3b53_DSC00461",
+            "images/02dd3b53_DSC00310",
+            "images/02dd3b53_DSC00559",
+            "images/02dd3b53_DSC00526",
+            "images/02dd3b53_DSC00786"
+          ],
+          "metrics": {
+            "torch": {
+              "pointmaps_abs_rel": 0.015355628915131092,
+              "pointmaps_inlier_thres_103": 0.9311357736587524,
+              "depth_abs_rel": 0.010338682681322098,
+              "depth_inlier_thres_103": 0.9310474395751953,
+              "ray_dirs_err_deg": 0.09908284153789282,
+              "pose_ate_rmse": 0.004274291568240409,
+              "pose_auc_1": 78.57142857142857,
+              "pose_auc_5": 92.14285714285715,
+              "pose_auc_30": 98.45238095238095
+            },
+            "cpp-cuda": {
+              "pointmaps_abs_rel": 0.015680158510804176,
+              "pointmaps_inlier_thres_103": 0.9265552759170532,
+              "depth_abs_rel": 0.01064557209610939,
+              "depth_inlier_thres_103": 0.9228029251098633,
+              "ray_dirs_err_deg": 0.11005660239607096,
+              "pose_ate_rmse": 0.004358062293149088,
+              "pose_auc_1": 78.57142857142857,
+              "pose_auc_5": 91.42857142857143,
+              "pose_auc_30": 98.21428571428572
+            },
+            "cpp-vulkan": {
+              "pointmaps_abs_rel": 0.01566300168633461,
+              "pointmaps_inlier_thres_103": 0.9215101599693298,
+              "depth_abs_rel": 0.01061511505395174,
+              "depth_inlier_thres_103": 0.9222805500030518,
+              "ray_dirs_err_deg": 0.10989399626851082,
+              "pose_ate_rmse": 0.004337224344334775,
+              "pose_auc_1": 75.0,
+              "pose_auc_5": 91.42857142857143,
+              "pose_auc_30": 98.21428571428572
+            }
+          },
+          "kstop": {
+            "torch": 1,
+            "cpp-cuda": 1,
+            "cpp-vulkan": 1
+          },
+          "signals": {
+            "torch": [],
+            "cpp-cuda": [],
+            "cpp-vulkan": []
+          },
+          "error": {},
+          "stop_steps": {
+            "cpp-cuda": [
+              1
+            ],
+            "cpp-vulkan": [
+              1
+            ],
+            "torch": [
+              1
+            ]
+          }
+        }
+      ]
+    },
+    "16": {
+      "scenes": [
+        "95b9971d01"
+      ],
+      "sets": 1,
+      "schedule": "memory-efficient",
+      "rows": [
+        {
+          "set": 0,
+          "scene": "95b9971d01",
+          "instances": [
+            "images/02dd3b53_DSC00754",
+            "images/02dd3b53_DSC00553",
+            "images/02dd3b53_DSC00481",
+            "images/02dd3b53_DSC00461",
+            "images/02dd3b53_DSC00310",
+            "images/02dd3b53_DSC00559",
+            "images/02dd3b53_DSC00526",
+            "images/02dd3b53_DSC00786",
+            "images/02dd3b53_DSC00453",
+            "images/02dd3b53_DSC00406",
+            "images/02dd3b53_DSC00394",
+            "images/02dd3b53_DSC00382",
+            "images/02dd3b53_DSC00364",
+            "images/02dd3b53_DSC00507",
+            "images/02dd3b53_DSC00491",
+            "images/02dd3b53_DSC00531"
+          ],
+          "metrics": {
+            "torch": {
+              "pointmaps_abs_rel": 0.013845836743712425,
+              "pointmaps_inlier_thres_103": 0.9471553564071655,
+              "depth_abs_rel": 0.009740529581904411,
+              "depth_inlier_thres_103": 0.9377157688140869,
+              "ray_dirs_err_deg": 0.1134020360186696,
+              "pose_ate_rmse": 0.002655647638343437,
+              "pose_auc_1": 86.66666666666667,
+              "pose_auc_5": 96.0,
+              "pose_auc_30": 99.33333333333334
+            },
+            "cpp-cuda": {
+              "pointmaps_abs_rel": 0.014037353917956352,
+              "pointmaps_inlier_thres_103": 0.9460107684135437,
+              "depth_abs_rel": 0.009939770214259624,
+              "depth_inlier_thres_103": 0.9361761808395386,
+              "ray_dirs_err_deg": 0.11827056901529431,
+              "pose_ate_rmse": 0.0027524944537503297,
+              "pose_auc_1": 87.5,
+              "pose_auc_5": 96.50000000000001,
+              "pose_auc_30": 99.41666666666666
+            },
+            "cpp-vulkan": {
+              "pointmaps_abs_rel": 0.014088960364460945,
+              "pointmaps_inlier_thres_103": 0.9452990293502808,
+              "depth_abs_rel": 0.010074235498905182,
+              "depth_inlier_thres_103": 0.9353256225585938,
+              "ray_dirs_err_deg": 0.1200840212404728,
+              "pose_ate_rmse": 0.0027217488101786624,
+              "pose_auc_1": 88.33333333333333,
+              "pose_auc_5": 96.66666666666666,
+              "pose_auc_30": 99.44444444444446
+            }
+          },
+          "kstop": {
+            "torch": 1,
+            "cpp-cuda": 1,
+            "cpp-vulkan": 1
+          },
+          "signals": {
+            "torch": [],
+            "cpp-cuda": [],
+            "cpp-vulkan": []
+          },
+          "error": {},
+          "stop_steps": {
+            "cpp-cuda": [
+              1
+            ],
+            "cpp-vulkan": [
+              1
+            ],
+            "torch": [
+              1
+            ]
+          }
+        }
+      ]
+    },
+    "24": {
+      "scenes": [
+        "95b9971d01"
+      ],
+      "sets": 1,
+      "schedule": "memory-efficient",
+      "rows": [
+        {
+          "set": 0,
+          "scene": "95b9971d01",
+          "instances": [
+            "images/02dd3b53_DSC00754",
+            "images/02dd3b53_DSC00553",
+            "images/02dd3b53_DSC00481",
+            "images/02dd3b53_DSC00461",
+            "images/02dd3b53_DSC00310",
+            "images/02dd3b53_DSC00559",
+            "images/02dd3b53_DSC00526",
+            "images/02dd3b53_DSC00786",
+            "images/02dd3b53_DSC00453",
+            "images/02dd3b53_DSC00406",
+            "images/02dd3b53_DSC00394",
+            "images/02dd3b53_DSC00382",
+            "images/02dd3b53_DSC00364",
+            "images/02dd3b53_DSC00507",
+            "images/02dd3b53_DSC00491",
+            "images/02dd3b53_DSC00531",
+            "images/02dd3b53_DSC00547",
+            "images/02dd3b53_DSC00693",
+            "images/02dd3b53_DSC00279",
+            "images/02dd3b53_DSC00479",
+            "images/02dd3b53_DSC00781",
+            "images/02dd3b53_DSC00288",
+            "images/02dd3b53_DSC00573",
+            "images/02dd3b53_DSC00329"
+          ],
+          "metrics": {
+            "torch": {
+              "pointmaps_abs_rel": 0.01269320398569107,
+              "pointmaps_inlier_thres_103": 0.9481791853904724,
+              "depth_abs_rel": 0.008968177251517773,
+              "depth_inlier_thres_103": 0.9551348090171814,
+              "ray_dirs_err_deg": 0.09823693024615447,
+              "pose_ate_rmse": 0.0024161511757004035,
+              "pose_auc_1": 86.95652173913044,
+              "pose_auc_5": 96.73913043478262,
+              "pose_auc_30": 99.45652173913044
+            },
+            "cpp-cuda": {
+              "pointmaps_abs_rel": 0.012643073685467243,
+              "pointmaps_inlier_thres_103": 0.9476068615913391,
+              "depth_abs_rel": 0.009049058891832829,
+              "depth_inlier_thres_103": 0.9528758525848389,
+              "ray_dirs_err_deg": 0.10358186966429155,
+              "pose_ate_rmse": 0.002622766931716383,
+              "pose_auc_1": 86.23188405797102,
+              "pose_auc_5": 96.44927536231884,
+              "pose_auc_30": 99.40821256038646
+            },
+            "cpp-vulkan": {
+              "pointmaps_abs_rel": 0.01284657884389162,
+              "pointmaps_inlier_thres_103": 0.9464710354804993,
+              "depth_abs_rel": 0.00911249965429306,
+              "depth_inlier_thres_103": 0.9507165551185608,
+              "ray_dirs_err_deg": 0.10456572535137336,
+              "pose_ate_rmse": 0.002529051406127837,
+              "pose_auc_1": 86.23188405797102,
+              "pose_auc_5": 96.30434782608695,
+              "pose_auc_30": 99.3840579710145
+            }
+          },
+          "kstop": {
+            "torch": 1,
+            "cpp-cuda": 1,
+            "cpp-vulkan": 1
+          },
+          "signals": {
+            "torch": [],
+            "cpp-cuda": [],
+            "cpp-vulkan": []
+          },
+          "error": {},
+          "stop_steps": {
+            "cpp-cuda": [
+              1
+            ],
+            "cpp-vulkan": [
+              1
+            ],
+            "torch": [
+              1
+            ]
+          }
+        }
+      ]
+    },
+    "32": {
+      "scenes": [
+        "95b9971d01"
+      ],
+      "sets": 1,
+      "schedule": "memory-efficient",
+      "rows": [
+        {
+          "set": 0,
+          "scene": "95b9971d01",
+          "instances": [
+            "images/02dd3b53_DSC00754",
+            "images/02dd3b53_DSC00553",
+            "images/02dd3b53_DSC00481",
+            "images/02dd3b53_DSC00461",
+            "images/02dd3b53_DSC00310",
+            "images/02dd3b53_DSC00559",
+            "images/02dd3b53_DSC00526",
+            "images/02dd3b53_DSC00786",
+            "images/02dd3b53_DSC00453",
+            "images/02dd3b53_DSC00406",
+            "images/02dd3b53_DSC00394",
+            "images/02dd3b53_DSC00382",
+            "images/02dd3b53_DSC00364",
+            "images/02dd3b53_DSC00507",
+            "images/02dd3b53_DSC00491",
+            "images/02dd3b53_DSC00531",
+            "images/02dd3b53_DSC00547",
+            "images/02dd3b53_DSC00693",
+            "images/02dd3b53_DSC00279",
+            "images/02dd3b53_DSC00479",
+            "images/02dd3b53_DSC00781",
+            "images/02dd3b53_DSC00288",
+            "images/02dd3b53_DSC00573",
+            "images/02dd3b53_DSC00329",
+            "images/02dd3b53_DSC00572",
+            "images/02dd3b53_DSC00717",
+            "images/02dd3b53_DSC00521",
+            "images/02dd3b53_DSC00661",
+            "images/02dd3b53_DSC00611",
+            "images/02dd3b53_DSC00610",
+            "images/02dd3b53_DSC00432",
+            "images/02dd3b53_DSC00351"
+          ],
+          "metrics": {
+            "torch": {
+              "pointmaps_abs_rel": 0.012453507632017136,
+              "pointmaps_inlier_thres_103": 0.9513064026832581,
+              "depth_abs_rel": 0.008534349501132965,
+              "depth_inlier_thres_103": 0.9570739269256592,
+              "ray_dirs_err_deg": 0.10110569768585265,
+              "pose_ate_rmse": 0.0027341755378686577,
+              "pose_auc_1": 86.49193548387096,
+              "pose_auc_5": 96.12903225806451,
+              "pose_auc_30": 99.34139784946238
+            },
+            "cpp-cuda": {
+              "pointmaps_abs_rel": 0.01243546325713396,
+              "pointmaps_inlier_thres_103": 0.9498949646949768,
+              "depth_abs_rel": 0.008608482778072357,
+              "depth_inlier_thres_103": 0.9549594521522522,
+              "ray_dirs_err_deg": 0.1012549267616123,
+              "pose_ate_rmse": 0.0028917922818124833,
+              "pose_auc_1": 87.90322580645162,
+              "pose_auc_5": 96.37096774193547,
+              "pose_auc_30": 99.36827956989248
+            },
+            "cpp-vulkan": {
+              "pointmaps_abs_rel": 0.012648731470108032,
+              "pointmaps_inlier_thres_103": 0.9493372440338135,
+              "depth_abs_rel": 0.00870578084141016,
+              "depth_inlier_thres_103": 0.9538767337799072,
+              "ray_dirs_err_deg": 0.10401064972393215,
+              "pose_ate_rmse": 0.0027994739069441923,
+              "pose_auc_1": 87.29838709677419,
+              "pose_auc_5": 96.29032258064515,
+              "pose_auc_30": 99.3481182795699
+            }
+          },
+          "kstop": {
+            "torch": 1,
+            "cpp-cuda": 1,
+            "cpp-vulkan": 1
+          },
+          "signals": {
+            "torch": [],
+            "cpp-cuda": [],
+            "cpp-vulkan": []
+          },
+          "error": {},
+          "stop_steps": {
+            "cpp-cuda": [
+              1
+            ],
+            "cpp-vulkan": [
+              1
+            ],
+            "torch": [
+              1
+            ]
+          }
+        }
+      ]
+    },
+    "48": {
+      "scenes": [
+        "95b9971d01"
+      ],
+      "sets": 1,
+      "schedule": "memory-efficient",
+      "rows": [
+        {
+          "set": 0,
+          "scene": "95b9971d01",
+          "instances": [
+            "images/02dd3b53_DSC00754",
+            "images/02dd3b53_DSC00553",
+            "images/02dd3b53_DSC00481",
+            "images/02dd3b53_DSC00461",
+            "images/02dd3b53_DSC00310",
+            "images/02dd3b53_DSC00559",
+            "images/02dd3b53_DSC00526",
+            "images/02dd3b53_DSC00786",
+            "images/02dd3b53_DSC00453",
+            "images/02dd3b53_DSC00406",
+            "images/02dd3b53_DSC00394",
+            "images/02dd3b53_DSC00382",
+            "images/02dd3b53_DSC00364",
+            "images/02dd3b53_DSC00507",
+            "images/02dd3b53_DSC00491",
+            "images/02dd3b53_DSC00531",
+            "images/02dd3b53_DSC00547",
+            "images/02dd3b53_DSC00693",
+            "images/02dd3b53_DSC00279",
+            "images/02dd3b53_DSC00479",
+            "images/02dd3b53_DSC00781",
+            "images/02dd3b53_DSC00288",
+            "images/02dd3b53_DSC00573",
+            "images/02dd3b53_DSC00329",
+            "images/02dd3b53_DSC00572",
+            "images/02dd3b53_DSC00717",
+            "images/02dd3b53_DSC00521",
+            "images/02dd3b53_DSC00661",
+            "images/02dd3b53_DSC00611",
+            "images/02dd3b53_DSC00610",
+            "images/02dd3b53_DSC00432",
+            "images/02dd3b53_DSC00351",
+            "images/02dd3b53_DSC00278",
+            "images/02dd3b53_DSC00287",
+            "images/02dd3b53_DSC00462",
+            "images/02dd3b53_DSC00770",
+            "images/02dd3b53_DSC00564",
+            "images/02dd3b53_DSC00486",
+            "images/02dd3b53_DSC00488",
+            "images/02dd3b53_DSC00275",
+            "images/02dd3b53_DSC00395",
+            "images/02dd3b53_DSC00349",
+            "images/02dd3b53_DSC00374",
+            "images/02dd3b53_DSC00430",
+            "images/02dd3b53_DSC00699",
+            "images/02dd3b53_DSC00457",
+            "images/02dd3b53_DSC00627",
+            "images/02dd3b53_DSC00301"
+          ],
+          "metrics": {
+            "torch": {
+              "pointmaps_abs_rel": 0.012047397904098034,
+              "pointmaps_inlier_thres_103": 0.955763041973114,
+              "depth_abs_rel": 0.008318238891661167,
+              "depth_inlier_thres_103": 0.9616839289665222,
+              "ray_dirs_err_deg": 0.09461393083135287,
+              "pose_ate_rmse": 0.0028130368555399046,
+              "pose_auc_1": 87.677304964539,
+              "pose_auc_5": 96.40070921985817,
+              "pose_auc_30": 99.38534278959811
+            },
+            "cpp-cuda": {
+              "pointmaps_abs_rel": 0.012371279299259186,
+              "pointmaps_inlier_thres_103": 0.9554575085639954,
+              "depth_abs_rel": 0.008348717354238033,
+              "depth_inlier_thres_103": 0.959691047668457,
+              "ray_dirs_err_deg": 0.09495031150678794,
+              "pose_ate_rmse": 0.003010770646759459,
+              "pose_auc_1": 87.7659574468085,
+              "pose_auc_5": 96.24113475177305,
+              "pose_auc_30": 99.35874704491725
+            },
+            "cpp-vulkan": {
+              "pointmaps_abs_rel": 0.012430344708263874,
+              "pointmaps_inlier_thres_103": 0.9549716114997864,
+              "depth_abs_rel": 0.008399869315326214,
+              "depth_inlier_thres_103": 0.958577573299408,
+              "ray_dirs_err_deg": 0.09566964876527588,
+              "pose_ate_rmse": 0.002858196419834253,
+              "pose_auc_1": 88.03191489361703,
+              "pose_auc_5": 96.34751773049646,
+              "pose_auc_30": 99.37647754137117
+            }
+          },
+          "kstop": {
+            "torch": 1,
+            "cpp-cuda": 1,
+            "cpp-vulkan": 1
+          },
+          "signals": {
+            "torch": [],
+            "cpp-cuda": [],
+            "cpp-vulkan": []
+          },
+          "error": {},
+          "stop_steps": {
+            "cpp-cuda": [
+              1
+            ],
+            "cpp-vulkan": [
+              1
+            ],
+            "torch": [
+              1
+            ]
+          }
+        }
+      ]
+    },
+    "64": {
+      "scenes": [
+        "95b9971d01"
+      ],
+      "sets": 1,
+      "schedule": "memory-efficient",
+      "rows": [
+        {
+          "set": 0,
+          "scene": "95b9971d01",
+          "instances": [
+            "images/02dd3b53_DSC00754",
+            "images/02dd3b53_DSC00553",
+            "images/02dd3b53_DSC00481",
+            "images/02dd3b53_DSC00461",
+            "images/02dd3b53_DSC00310",
+            "images/02dd3b53_DSC00559",
+            "images/02dd3b53_DSC00526",
+            "images/02dd3b53_DSC00786",
+            "images/02dd3b53_DSC00453",
+            "images/02dd3b53_DSC00406",
+            "images/02dd3b53_DSC00394",
+            "images/02dd3b53_DSC00382",
+            "images/02dd3b53_DSC00364",
+            "images/02dd3b53_DSC00507",
+            "images/02dd3b53_DSC00491",
+            "images/02dd3b53_DSC00531",
+            "images/02dd3b53_DSC00547",
+            "images/02dd3b53_DSC00693",
+            "images/02dd3b53_DSC00279",
+            "images/02dd3b53_DSC00479",
+            "images/02dd3b53_DSC00781",
+            "images/02dd3b53_DSC00288",
+            "images/02dd3b53_DSC00573",
+            "images/02dd3b53_DSC00329",
+            "images/02dd3b53_DSC00572",
+            "images/02dd3b53_DSC00717",
+            "images/02dd3b53_DSC00521",
+            "images/02dd3b53_DSC00661",
+            "images/02dd3b53_DSC00611",
+            "images/02dd3b53_DSC00610",
+            "images/02dd3b53_DSC00432",
+            "images/02dd3b53_DSC00351",
+            "images/02dd3b53_DSC00278",
+            "images/02dd3b53_DSC00287",
+            "images/02dd3b53_DSC00462",
+            "images/02dd3b53_DSC00770",
+            "images/02dd3b53_DSC00564",
+            "images/02dd3b53_DSC00486",
+            "images/02dd3b53_DSC00488",
+            "images/02dd3b53_DSC00275",
+            "images/02dd3b53_DSC00395",
+            "images/02dd3b53_DSC00349",
+            "images/02dd3b53_DSC00374",
+            "images/02dd3b53_DSC00430",
+            "images/02dd3b53_DSC00699",
+            "images/02dd3b53_DSC00457",
+            "images/02dd3b53_DSC00627",
+            "images/02dd3b53_DSC00301",
+            "images/02dd3b53_DSC00752",
+            "images/02dd3b53_DSC00746",
+            "images/02dd3b53_DSC00571",
+            "images/02dd3b53_DSC00316",
+            "images/02dd3b53_DSC00267",
+            "images/02dd3b53_DSC00366",
+            "images/02dd3b53_DSC00492",
+            "images/02dd3b53_DSC00330",
+            "images/02dd3b53_DSC00363",
+            "images/02dd3b53_DSC00737",
+            "images/02dd3b53_DSC00371",
+            "images/02dd3b53_DSC00628",
+            "images/02dd3b53_DSC00604",
+            "images/02dd3b53_DSC00635",
+            "images/02dd3b53_DSC00352",
+            "images/02dd3b53_DSC00297"
+          ],
+          "metrics": {
+            "torch": {
+              "pointmaps_abs_rel": 0.012167161330580711,
+              "pointmaps_inlier_thres_103": 0.9557926654815674,
+              "depth_abs_rel": 0.008334340527653694,
+              "depth_inlier_thres_103": 0.9635314345359802,
+              "ray_dirs_err_deg": 0.09896438801661134,
+              "pose_ate_rmse": 0.003028140450250666,
+              "pose_auc_1": 87.74801587301587,
+              "pose_auc_5": 96.03174603174602,
+              "pose_auc_30": 99.29563492063491
+            },
+            "cpp-cuda": {
+              "pointmaps_abs_rel": 0.012256773188710213,
+              "pointmaps_inlier_thres_103": 0.9558846950531006,
+              "depth_abs_rel": 0.008344599977135658,
+              "depth_inlier_thres_103": 0.9626216888427734,
+              "ray_dirs_err_deg": 0.09835625416599214,
+              "pose_ate_rmse": 0.00314509474941718,
+              "pose_auc_1": 87.15277777777779,
+              "pose_auc_5": 95.94246031746033,
+              "pose_auc_30": 99.28571428571428
+            },
+            "cpp-vulkan": {
+              "pointmaps_abs_rel": 0.012213701382279396,
+              "pointmaps_inlier_thres_103": 0.9555083513259888,
+              "depth_abs_rel": 0.008425194770097733,
+              "depth_inlier_thres_103": 0.9611201286315918,
+              "ray_dirs_err_deg": 0.09759664733428508,
+              "pose_ate_rmse": 0.003080446349734101,
+              "pose_auc_1": 87.3015873015873,
+              "pose_auc_5": 95.98214285714286,
+              "pose_auc_30": 99.28406084656083
+            }
+          },
+          "kstop": {
+            "torch": 1,
+            "cpp-cuda": 1,
+            "cpp-vulkan": 1
+          },
+          "signals": {
+            "torch": [],
+            "cpp-cuda": [],
+            "cpp-vulkan": []
+          },
+          "error": {},
+          "stop_steps": {
+            "cpp-cuda": [
+              1
+            ],
+            "cpp-vulkan": [
+              1
+            ],
+            "torch": [
+              1
+            ]
+          }
+        }
+      ]
+    },
+    "96": {
+      "scenes": [
+        "95b9971d01"
+      ],
+      "sets": 1,
+      "schedule": "memory-efficient",
+      "rows": [
+        {
+          "set": 0,
+          "scene": "95b9971d01",
+          "instances": [
+            "images/02dd3b53_DSC00754",
+            "images/02dd3b53_DSC00553",
+            "images/02dd3b53_DSC00481",
+            "images/02dd3b53_DSC00461",
+            "images/02dd3b53_DSC00310",
+            "images/02dd3b53_DSC00559",
+            "images/02dd3b53_DSC00526",
+            "images/02dd3b53_DSC00786",
+            "images/02dd3b53_DSC00453",
+            "images/02dd3b53_DSC00406",
+            "images/02dd3b53_DSC00394",
+            "images/02dd3b53_DSC00382",
+            "images/02dd3b53_DSC00364",
+            "images/02dd3b53_DSC00507",
+            "images/02dd3b53_DSC00491",
+            "images/02dd3b53_DSC00531",
+            "images/02dd3b53_DSC00547",
+            "images/02dd3b53_DSC00693",
+            "images/02dd3b53_DSC00279",
+            "images/02dd3b53_DSC00479",
+            "images/02dd3b53_DSC00781",
+            "images/02dd3b53_DSC00288",
+            "images/02dd3b53_DSC00573",
+            "images/02dd3b53_DSC00329",
+            "images/02dd3b53_DSC00572",
+            "images/02dd3b53_DSC00717",
+            "images/02dd3b53_DSC00521",
+            "images/02dd3b53_DSC00661",
+            "images/02dd3b53_DSC00611",
+            "images/02dd3b53_DSC00610",
+            "images/02dd3b53_DSC00432",
+            "images/02dd3b53_DSC00351",
+            "images/02dd3b53_DSC00278",
+            "images/02dd3b53_DSC00287",
+            "images/02dd3b53_DSC00462",
+            "images/02dd3b53_DSC00770",
+            "images/02dd3b53_DSC00564",
+            "images/02dd3b53_DSC00486",
+            "images/02dd3b53_DSC00488",
+            "images/02dd3b53_DSC00275",
+            "images/02dd3b53_DSC00395",
+            "images/02dd3b53_DSC00349",
+            "images/02dd3b53_DSC00374",
+            "images/02dd3b53_DSC00430",
+            "images/02dd3b53_DSC00699",
+            "images/02dd3b53_DSC00457",
+            "images/02dd3b53_DSC00627",
+            "images/02dd3b53_DSC00301",
+            "images/02dd3b53_DSC00752",
+            "images/02dd3b53_DSC00746",
+            "images/02dd3b53_DSC00571",
+            "images/02dd3b53_DSC00316",
+            "images/02dd3b53_DSC00267",
+            "images/02dd3b53_DSC00366",
+            "images/02dd3b53_DSC00492",
+            "images/02dd3b53_DSC00330",
+            "images/02dd3b53_DSC00363",
+            "images/02dd3b53_DSC00737",
+            "images/02dd3b53_DSC00371",
+            "images/02dd3b53_DSC00628",
+            "images/02dd3b53_DSC00604",
+            "images/02dd3b53_DSC00635",
+            "images/02dd3b53_DSC00352",
+            "images/02dd3b53_DSC00297",
+            "images/02dd3b53_DSC00797",
+            "images/02dd3b53_DSC00311",
+            "images/02dd3b53_DSC00285",
+            "images/02dd3b53_DSC00350",
+            "images/02dd3b53_DSC00527",
+            "images/02dd3b53_DSC00463",
+            "images/02dd3b53_DSC00801",
+            "images/02dd3b53_DSC00442",
+            "images/02dd3b53_DSC00483",
+            "images/02dd3b53_DSC00327",
+            "images/02dd3b53_DSC00723",
+            "images/02dd3b53_DSC00289",
+            "images/02dd3b53_DSC00317",
+            "images/02dd3b53_DSC00441",
+            "images/02dd3b53_DSC00729",
+            "images/02dd3b53_DSC00331",
+            "images/02dd3b53_DSC00785",
+            "images/02dd3b53_DSC00332",
+            "images/02dd3b53_DSC00309",
+            "images/02dd3b53_DSC00636",
+            "images/02dd3b53_DSC00322",
+            "images/02dd3b53_DSC00372",
+            "images/02dd3b53_DSC00334",
+            "images/02dd3b53_DSC00515",
+            "images/02dd3b53_DSC00307",
+            "images/02dd3b53_DSC00605",
+            "images/02dd3b53_DSC00392",
+            "images/02dd3b53_DSC00641",
+            "images/02dd3b53_DSC00390",
+            "images/02dd3b53_DSC00707",
+            "images/02dd3b53_DSC00426",
+            "images/02dd3b53_DSC00695"
+          ],
+          "metrics": {
+            "torch": {
+              "pointmaps_abs_rel": 0.012329029850661755,
+              "pointmaps_inlier_thres_103": 0.9582064747810364,
+              "depth_abs_rel": 0.008614993654191494,
+              "depth_inlier_thres_103": 0.9605464935302734,
+              "ray_dirs_err_deg": 0.10026774485595524,
+              "pose_ate_rmse": 0.0028970649166097126,
+              "pose_auc_1": 86.90789473684211,
+              "pose_auc_5": 96.09649122807016,
+              "pose_auc_30": 99.30116959064324
+            },
+            "cpp-cuda": {
+              "pointmaps_abs_rel": 0.012482799589633942,
+              "pointmaps_inlier_thres_103": 0.9575039744377136,
+              "depth_abs_rel": 0.008589676581323147,
+              "depth_inlier_thres_103": 0.960081160068512,
+              "ray_dirs_err_deg": 0.0989361967270573,
+              "pose_ate_rmse": 0.003073629941111667,
+              "pose_auc_1": 87.19298245614036,
+              "pose_auc_5": 96.1798245614035,
+              "pose_auc_30": 99.31652046783626
+            },
+            "cpp-vulkan": {
+              "pointmaps_abs_rel": 0.012367906980216503,
+              "pointmaps_inlier_thres_103": 0.9570937156677246,
+              "depth_abs_rel": 0.008633923716843128,
+              "depth_inlier_thres_103": 0.9592553973197937,
+              "ray_dirs_err_deg": 0.09926441963762045,
+              "pose_ate_rmse": 0.0029790475719261005,
+              "pose_auc_1": 87.14912280701755,
+              "pose_auc_5": 96.2280701754386,
+              "pose_auc_30": 99.3252923976608
+            }
+          },
+          "kstop": {
+            "torch": 1,
+            "cpp-cuda": 1,
+            "cpp-vulkan": 1
+          },
+          "signals": {
+            "torch": [],
+            "cpp-cuda": [],
+            "cpp-vulkan": []
+          },
+          "error": {},
+          "stop_steps": {
+            "cpp-cuda": [
+              1
+            ],
+            "cpp-vulkan": [
+              1
+            ],
+            "torch": [
+              1
+            ]
+          }
+        }
+      ]
+    },
+    "128": {
+      "scenes": [
+        "95b9971d01"
+      ],
+      "sets": 1,
+      "schedule": "memory-efficient",
+      "rows": [
+        {
+          "set": 0,
+          "scene": "95b9971d01",
+          "instances": [
+            "images/02dd3b53_DSC00754",
+            "images/02dd3b53_DSC00553",
+            "images/02dd3b53_DSC00481",
+            "images/02dd3b53_DSC00461",
+            "images/02dd3b53_DSC00310",
+            "images/02dd3b53_DSC00559",
+            "images/02dd3b53_DSC00526",
+            "images/02dd3b53_DSC00786",
+            "images/02dd3b53_DSC00453",
+            "images/02dd3b53_DSC00406",
+            "images/02dd3b53_DSC00394",
+            "images/02dd3b53_DSC00382",
+            "images/02dd3b53_DSC00364",
+            "images/02dd3b53_DSC00507",
+            "images/02dd3b53_DSC00491",
+            "images/02dd3b53_DSC00531",
+            "images/02dd3b53_DSC00547",
+            "images/02dd3b53_DSC00693",
+            "images/02dd3b53_DSC00279",
+            "images/02dd3b53_DSC00479",
+            "images/02dd3b53_DSC00781",
+            "images/02dd3b53_DSC00288",
+            "images/02dd3b53_DSC00573",
+            "images/02dd3b53_DSC00329",
+            "images/02dd3b53_DSC00572",
+            "images/02dd3b53_DSC00717",
+            "images/02dd3b53_DSC00521",
+            "images/02dd3b53_DSC00661",
+            "images/02dd3b53_DSC00611",
+            "images/02dd3b53_DSC00610",
+            "images/02dd3b53_DSC00432",
+            "images/02dd3b53_DSC00351",
+            "images/02dd3b53_DSC00278",
+            "images/02dd3b53_DSC00287",
+            "images/02dd3b53_DSC00462",
+            "images/02dd3b53_DSC00770",
+            "images/02dd3b53_DSC00564",
+            "images/02dd3b53_DSC00486",
+            "images/02dd3b53_DSC00488",
+            "images/02dd3b53_DSC00275",
+            "images/02dd3b53_DSC00395",
+            "images/02dd3b53_DSC00349",
+            "images/02dd3b53_DSC00374",
+            "images/02dd3b53_DSC00430",
+            "images/02dd3b53_DSC00699",
+            "images/02dd3b53_DSC00457",
+            "images/02dd3b53_DSC00627",
+            "images/02dd3b53_DSC00301",
+            "images/02dd3b53_DSC00752",
+            "images/02dd3b53_DSC00746",
+            "images/02dd3b53_DSC00571",
+            "images/02dd3b53_DSC00316",
+            "images/02dd3b53_DSC00267",
+            "images/02dd3b53_DSC00366",
+            "images/02dd3b53_DSC00492",
+            "images/02dd3b53_DSC00330",
+            "images/02dd3b53_DSC00363",
+            "images/02dd3b53_DSC00737",
+            "images/02dd3b53_DSC00371",
+            "images/02dd3b53_DSC00628",
+            "images/02dd3b53_DSC00604",
+            "images/02dd3b53_DSC00635",
+            "images/02dd3b53_DSC00352",
+            "images/02dd3b53_DSC00297",
+            "images/02dd3b53_DSC00797",
+            "images/02dd3b53_DSC00311",
+            "images/02dd3b53_DSC00285",
+            "images/02dd3b53_DSC00350",
+            "images/02dd3b53_DSC00527",
+            "images/02dd3b53_DSC00463",
+            "images/02dd3b53_DSC00801",
+            "images/02dd3b53_DSC00442",
+            "images/02dd3b53_DSC00483",
+            "images/02dd3b53_DSC00327",
+            "images/02dd3b53_DSC00723",
+            "images/02dd3b53_DSC00289",
+            "images/02dd3b53_DSC00317",
+            "images/02dd3b53_DSC00441",
+            "images/02dd3b53_DSC00729",
+            "images/02dd3b53_DSC00331",
+            "images/02dd3b53_DSC00785",
+            "images/02dd3b53_DSC00332",
+            "images/02dd3b53_DSC00309",
+            "images/02dd3b53_DSC00636",
+            "images/02dd3b53_DSC00322",
+            "images/02dd3b53_DSC00372",
+            "images/02dd3b53_DSC00334",
+            "images/02dd3b53_DSC00515",
+            "images/02dd3b53_DSC00307",
+            "images/02dd3b53_DSC00605",
+            "images/02dd3b53_DSC00392",
+            "images/02dd3b53_DSC00641",
+            "images/02dd3b53_DSC00390",
+            "images/02dd3b53_DSC00707",
+            "images/02dd3b53_DSC00426",
+            "images/02dd3b53_DSC00695",
+            "images/02dd3b53_DSC00659",
+            "images/02dd3b53_DSC00523",
+            "images/02dd3b53_DSC00796",
+            "images/02dd3b53_DSC00470",
+            "images/02dd3b53_DSC00686",
+            "images/02dd3b53_DSC00715",
+            "images/02dd3b53_DSC00681",
+            "images/02dd3b53_DSC00283",
+            "images/02dd3b53_DSC00498",
+            "images/02dd3b53_DSC00735",
+            "images/02dd3b53_DSC00418",
+            "images/02dd3b53_DSC00668",
+            "images/02dd3b53_DSC00677",
+            "images/02dd3b53_DSC00711",
+            "images/02dd3b53_DSC00410",
+            "images/02dd3b53_DSC00652",
+            "images/02dd3b53_DSC00685",
+            "images/02dd3b53_DSC00678",
+            "images/02dd3b53_DSC00696",
+            "images/02dd3b53_DSC00694",
+            "images/02dd3b53_DSC00270",
+            "images/02dd3b53_DSC00642",
+            "images/02dd3b53_DSC00613",
+            "images/02dd3b53_DSC00594",
+            "images/02dd3b53_DSC00730",
+            "images/02dd3b53_DSC00512",
+            "images/02dd3b53_DSC00561",
+            "images/02dd3b53_DSC00732",
+            "images/02dd3b53_DSC00601",
+            "images/02dd3b53_DSC00496",
+            "images/02dd3b53_DSC00757",
+            "images/02dd3b53_DSC00482"
+          ],
+          "metrics": {
+            "torch": {
+              "pointmaps_abs_rel": 0.012456580065190792,
+              "pointmaps_inlier_thres_103": 0.9604746103286743,
+              "depth_abs_rel": 0.008662886917591095,
+              "depth_inlier_thres_103": 0.9622595906257629,
+              "ray_dirs_err_deg": 0.10337574174627662,
+              "pose_ate_rmse": 0.0028497719031045704,
+              "pose_auc_1": 86.99557086614173,
+              "pose_auc_5": 96.19832677165356,
+              "pose_auc_30": 99.32291666666669
+            },
+            "cpp-cuda": {
+              "pointmaps_abs_rel": 0.012728413566946983,
+              "pointmaps_inlier_thres_103": 0.9602904319763184,
+              "depth_abs_rel": 0.008614236488938332,
+              "depth_inlier_thres_103": 0.9619300365447998,
+              "ray_dirs_err_deg": 0.09973723313305527,
+              "pose_ate_rmse": 0.003001231692315722,
+              "pose_auc_1": 87.4015748031496,
+              "pose_auc_5": 96.30167322834646,
+              "pose_auc_30": 99.34260170603673
+            },
+            "cpp-vulkan": {
+              "pointmaps_abs_rel": 0.012773428112268448,
+              "pointmaps_inlier_thres_103": 0.9591584205627441,
+              "depth_abs_rel": 0.008712973445653915,
+              "depth_inlier_thres_103": 0.9611053466796875,
+              "ray_dirs_err_deg": 0.10279722249833867,
+              "pose_ate_rmse": 0.002877338361551414,
+              "pose_auc_1": 87.5,
+              "pose_auc_5": 96.31889763779527,
+              "pose_auc_30": 99.3434219160105
+            }
+          },
+          "kstop": {
+            "torch": 1,
+            "cpp-cuda": 1,
+            "cpp-vulkan": 1
+          },
+          "signals": {
+            "torch": [],
+            "cpp-cuda": [],
+            "cpp-vulkan": []
+          },
+          "error": {},
+          "stop_steps": {
+            "cpp-cuda": [
+              1
+            ],
+            "cpp-vulkan": [
+              1
+            ],
+            "torch": [
+              1
+            ]
+          }
+        }
+      ]
+    }
+  }
+}

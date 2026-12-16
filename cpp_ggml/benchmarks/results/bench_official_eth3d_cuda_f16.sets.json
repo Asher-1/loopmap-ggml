@@ -1,0 +1,1186 @@
+{
+  "torch_tier_gguf": "",
+  "cpp_gguf": "models/gguf/loopmap-f16.gguf",
+  "device": "cuda",
+  "cpp_fast": true,
+  "num_sets": 130,
+  "torch_tf32": false,
+  "stops": {
+    "torch": [
+      4,
+      4,
+      4,
+      4,
+      4,
+      4,
+      5,
+      6,
+      4,
+      4,
+      5,
+      4,
+      5,
+      4,
+      4,
+      4,
+      4,
+      4,
+      5,
+      5,
+      5,
+      6,
+      4,
+      5,
+      4,
+      4,
+      5,
+      4,
+      4,
+      4,
+      4,
+      5,
+      5,
+      4,
+      5,
+      4,
+      5,
+      4,
+      4,
+      4,
+      4,
+      4,
+      4,
+      4,
+      5,
+      5,
+      4,
+      4,
+      5,
+      5,
+      4,
+      4,
+      4,
+      4,
+      4,
+      18,
+      4,
+      5,
+      6,
+      4,
+      4,
+      4,
+      4,
+      5,
+      4,
+      4,
+      4,
+      4,
+      32,
+      4,
+      4,
+      4,
+      5,
+      4,
+      7,
+      4,
+      4,
+      4,
+      4,
+      4,
+      6,
+      5,
+      4,
+      5,
+      4,
+      4,
+      4,
+      4,
+      5,
+      4,
+      4,
+      4,
+      4,
+      4,
+      4,
+      4,
+      5,
+      4,
+      4,
+      4,
+      4,
+      4,
+      4,
+      4,
+      4,
+      6,
+      4,
+      4,
+      4,
+      6,
+      4,
+      5,
+      5,
+      4,
+      4,
+      5,
+      4,
+      5,
+      4,
+      4,
+      4,
+      4,
+      4,
+      6,
+      4,
+      4,
+      4,
+      4,
+      4,
+      4
+    ],
+    "cpp": [
+      4,
+      4,
+      4,
+      4,
+      4,
+      4,
+      5,
+      6,
+      4,
+      4,
+      5,
+      4,
+      5,
+      4,
+      4,
+      4,
+      4,
+      4,
+      5,
+      5,
+      5,
+      6,
+      3,
+      5,
+      4,
+      4,
+      4,
+      4,
+      4,
+      4,
+      4,
+      5,
+      5,
+      4,
+      5,
+      4,
+      5,
+      4,
+      4,
+      4,
+      4,
+      4,
+      4,
+      4,
+      5,
+      5,
+      4,
+      4,
+      5,
+      5,
+      4,
+      4,
+      4,
+      4,
+      4,
+      19,
+      4,
+      6,
+      6,
+      4,
+      4,
+      4,
+      4,
+      5,
+      4,
+      4,
+      4,
+      4,
+      32,
+      4,
+      4,
+      4,
+      5,
+      4,
+      7,
+      4,
+      4,
+      4,
+      4,
+      4,
+      6,
+      5,
+      4,
+      5,
+      4,
+      4,
+      4,
+      4,
+      5,
+      4,
+      4,
+      4,
+      4,
+      4,
+      4,
+      4,
+      5,
+      4,
+      4,
+      4,
+      4,
+      4,
+      4,
+      4,
+      4,
+      6,
+      4,
+      4,
+      4,
+      6,
+      4,
+      5,
+      5,
+      4,
+      4,
+      5,
+      4,
+      5,
+      4,
+      4,
+      4,
+      4,
+      4,
+      5,
+      4,
+      4,
+      4,
+      4,
+      4,
+      4
+    ]
+  },
+  "per_set": [
+    {
+      "set": 0,
+      "kstop_torch": 4,
+      "kstop_cpp": 4,
+      "auc5_torch": 100.0,
+      "auc5_cpp": 100.0
+    },
+    {
+      "set": 1,
+      "kstop_torch": 4,
+      "kstop_cpp": 4,
+      "auc5_torch": 80.0,
+      "auc5_cpp": 80.0
+    },
+    {
+      "set": 2,
+      "kstop_torch": 4,
+      "kstop_cpp": 4,
+      "auc5_torch": 100.0,
+      "auc5_cpp": 100.0
+    },
+    {
+      "set": 3,
+      "kstop_torch": 4,
+      "kstop_cpp": 4,
+      "auc5_torch": 0.0,
+      "auc5_cpp": 0.0
+    },
+    {
+      "set": 4,
+      "kstop_torch": 4,
+      "kstop_cpp": 4,
+      "auc5_torch": 100.0,
+      "auc5_cpp": 100.0
+    },
+    {
+      "set": 5,
+      "kstop_torch": 4,
+      "kstop_cpp": 4,
+      "auc5_torch": 100.0,
+      "auc5_cpp": 100.0
+    },
+    {
+      "set": 6,
+      "kstop_torch": 5,
+      "kstop_cpp": 5,
+      "auc5_torch": 0.0,
+      "auc5_cpp": 0.0
+    },
+    {
+      "set": 7,
+      "kstop_torch": 6,
+      "kstop_cpp": 6,
+      "auc5_torch": 100.0,
+      "auc5_cpp": 100.0
+    },
+    {
+      "set": 8,
+      "kstop_torch": 4,
+      "kstop_cpp": 4,
+      "auc5_torch": 100.0,
+      "auc5_cpp": 100.0
+    },
+    {
+      "set": 9,
+      "kstop_torch": 4,
+      "kstop_cpp": 4,
+      "auc5_torch": 100.0,
+      "auc5_cpp": 100.0
+    },
+    {
+      "set": 10,
+      "kstop_torch": 5,
+      "kstop_cpp": 5,
+      "auc5_torch": 100.0,
+      "auc5_cpp": 100.0
+    },
+    {
+      "set": 11,
+      "kstop_torch": 4,
+      "kstop_cpp": 4,
+      "auc5_torch": 100.0,
+      "auc5_cpp": 100.0
+    },
+    {
+      "set": 12,
+      "kstop_torch": 5,
+      "kstop_cpp": 5,
+      "auc5_torch": 100.0,
+      "auc5_cpp": 100.0
+    },
+    {
+      "set": 13,
+      "kstop_torch": 4,
+      "kstop_cpp": 4,
+      "auc5_torch": 100.0,
+      "auc5_cpp": 100.0
+    },
+    {
+      "set": 14,
+      "kstop_torch": 4,
+      "kstop_cpp": 4,
+      "auc5_torch": 80.0,
+      "auc5_cpp": 100.0
+    },
+    {
+      "set": 15,
+      "kstop_torch": 4,
+      "kstop_cpp": 4,
+      "auc5_torch": 100.0,
+      "auc5_cpp": 100.0
+    },
+    {
+      "set": 16,
+      "kstop_torch": 4,
+      "kstop_cpp": 4,
+      "auc5_torch": 100.0,
+      "auc5_cpp": 100.0
+    },
+    {
+      "set": 17,
+      "kstop_torch": 4,
+      "kstop_cpp": 4,
+      "auc5_torch": 40.0,
+      "auc5_cpp": 60.0
+    },
+    {
+      "set": 18,
+      "kstop_torch": 5,
+      "kstop_cpp": 5,
+      "auc5_torch": 100.0,
+      "auc5_cpp": 100.0
+    },
+    {
+      "set": 19,
+      "kstop_torch": 5,
+      "kstop_cpp": 5,
+      "auc5_torch": 100.0,
+      "auc5_cpp": 100.0
+    },
+    {
+      "set": 20,
+      "kstop_torch": 5,
+      "kstop_cpp": 5,
+      "auc5_torch": 0.0,
+      "auc5_cpp": 0.0
+    },
+    {
+      "set": 21,
+      "kstop_torch": 6,
+      "kstop_cpp": 6,
+      "auc5_torch": 100.0,
+      "auc5_cpp": 100.0
+    },
+    {
+      "set": 22,
+      "kstop_torch": 4,
+      "kstop_cpp": 3,
+      "auc5_torch": 100.0,
+      "auc5_cpp": 100.0
+    },
+    {
+      "set": 23,
+      "kstop_torch": 5,
+      "kstop_cpp": 5,
+      "auc5_torch": 100.0,
+      "auc5_cpp": 100.0
+    },
+    {
+      "set": 24,
+      "kstop_torch": 4,
+      "kstop_cpp": 4,
+      "auc5_torch": 80.0,
+      "auc5_cpp": 80.0
+    },
+    {
+      "set": 25,
+      "kstop_torch": 4,
+      "kstop_cpp": 4,
+      "auc5_torch": 100.0,
+      "auc5_cpp": 100.0
+    },
+    {
+      "set": 26,
+      "kstop_torch": 5,
+      "kstop_cpp": 4,
+      "auc5_torch": 100.0,
+      "auc5_cpp": 100.0
+    },
+    {
+      "set": 27,
+      "kstop_torch": 4,
+      "kstop_cpp": 4,
+      "auc5_torch": 60.0,
+      "auc5_cpp": 60.0
+    },
+    {
+      "set": 28,
+      "kstop_torch": 4,
+      "kstop_cpp": 4,
+      "auc5_torch": 100.0,
+      "auc5_cpp": 100.0
+    },
+    {
+      "set": 29,
+      "kstop_torch": 4,
+      "kstop_cpp": 4,
+      "auc5_torch": 0.0,
+      "auc5_cpp": 0.0
+    },
+    {
+      "set": 30,
+      "kstop_torch": 4,
+      "kstop_cpp": 4,
+      "auc5_torch": 100.0,
+      "auc5_cpp": 100.0
+    },
+    {
+      "set": 31,
+      "kstop_torch": 5,
+      "kstop_cpp": 5,
+      "auc5_torch": 100.0,
+      "auc5_cpp": 100.0
+    },
+    {
+      "set": 32,
+      "kstop_torch": 5,
+      "kstop_cpp": 5,
+      "auc5_torch": 80.0,
+      "auc5_cpp": 80.0
+    },
+    {
+      "set": 33,
+      "kstop_torch": 4,
+      "kstop_cpp": 4,
+      "auc5_torch": 100.0,
+      "auc5_cpp": 100.0
+    },
+    {
+      "set": 34,
+      "kstop_torch": 5,
+      "kstop_cpp": 5,
+      "auc5_torch": 60.0,
+      "auc5_cpp": 60.0
+    },
+    {
+      "set": 35,
+      "kstop_torch": 4,
+      "kstop_cpp": 4,
+      "auc5_torch": 100.0,
+      "auc5_cpp": 100.0
+    },
+    {
+      "set": 36,
+      "kstop_torch": 5,
+      "kstop_cpp": 5,
+      "auc5_torch": 100.0,
+      "auc5_cpp": 100.0
+    },
+    {
+      "set": 37,
+      "kstop_torch": 4,
+      "kstop_cpp": 4,
+      "auc5_torch": 100.0,
+      "auc5_cpp": 100.0
+    },
+    {
+      "set": 38,
+      "kstop_torch": 4,
+      "kstop_cpp": 4,
+      "auc5_torch": 100.0,
+      "auc5_cpp": 100.0
+    },
+    {
+      "set": 39,
+      "kstop_torch": 4,
+      "kstop_cpp": 4,
+      "auc5_torch": 100.0,
+      "auc5_cpp": 100.0
+    },
+    {
+      "set": 40,
+      "kstop_torch": 4,
+      "kstop_cpp": 4,
+      "auc5_torch": 80.0,
+      "auc5_cpp": 80.0
+    },
+    {
+      "set": 41,
+      "kstop_torch": 4,
+      "kstop_cpp": 4,
+      "auc5_torch": 100.0,
+      "auc5_cpp": 100.0
+    },
+    {
+      "set": 42,
+      "kstop_torch": 4,
+      "kstop_cpp": 4,
+      "auc5_torch": 100.0,
+      "auc5_cpp": 80.0
+    },
+    {
+      "set": 43,
+      "kstop_torch": 4,
+      "kstop_cpp": 4,
+      "auc5_torch": 100.0,
+      "auc5_cpp": 100.0
+    },
+    {
+      "set": 44,
+      "kstop_torch": 5,
+      "kstop_cpp": 5,
+      "auc5_torch": 100.0,
+      "auc5_cpp": 100.0
+    },
+    {
+      "set": 45,
+      "kstop_torch": 5,
+      "kstop_cpp": 5,
+      "auc5_torch": 100.0,
+      "auc5_cpp": 100.0
+    },
+    {
+      "set": 46,
+      "kstop_torch": 4,
+      "kstop_cpp": 4,
+      "auc5_torch": 80.0,
+      "auc5_cpp": 80.0
+    },
+    {
+      "set": 47,
+      "kstop_torch": 4,
+      "kstop_cpp": 4,
+      "auc5_torch": 100.0,
+      "auc5_cpp": 100.0
+    },
+    {
+      "set": 48,
+      "kstop_torch": 5,
+      "kstop_cpp": 5,
+      "auc5_torch": 100.0,
+      "auc5_cpp": 100.0
+    },
+    {
+      "set": 49,
+      "kstop_torch": 5,
+      "kstop_cpp": 5,
+      "auc5_torch": 80.0,
+      "auc5_cpp": 60.0
+    },
+    {
+      "set": 50,
+      "kstop_torch": 4,
+      "kstop_cpp": 4,
+      "auc5_torch": 100.0,
+      "auc5_cpp": 100.0
+    },
+    {
+      "set": 51,
+      "kstop_torch": 4,
+      "kstop_cpp": 4,
+      "auc5_torch": 100.0,
+      "auc5_cpp": 100.0
+    },
+    {
+      "set": 52,
+      "kstop_torch": 4,
+      "kstop_cpp": 4,
+      "auc5_torch": 100.0,
+      "auc5_cpp": 100.0
+    },
+    {
+      "set": 53,
+      "kstop_torch": 4,
+      "kstop_cpp": 4,
+      "auc5_torch": 100.0,
+      "auc5_cpp": 100.0
+    },
+    {
+      "set": 54,
+      "kstop_torch": 4,
+      "kstop_cpp": 4,
+      "auc5_torch": 100.0,
+      "auc5_cpp": 100.0
+    },
+    {
+      "set": 55,
+      "kstop_torch": 18,
+      "kstop_cpp": 19,
+      "auc5_torch": 0.0,
+      "auc5_cpp": 0.0
+    },
+    {
+      "set": 56,
+      "kstop_torch": 4,
+      "kstop_cpp": 4,
+      "auc5_torch": 100.0,
+      "auc5_cpp": 100.0
+    },
+    {
+      "set": 57,
+      "kstop_torch": 5,
+      "kstop_cpp": 6,
+      "auc5_torch": 80.0,
+      "auc5_cpp": 80.0
+    },
+    {
+      "set": 58,
+      "kstop_torch": 6,
+      "kstop_cpp": 6,
+      "auc5_torch": 100.0,
+      "auc5_cpp": 100.0
+    },
+    {
+      "set": 59,
+      "kstop_torch": 4,
+      "kstop_cpp": 4,
+      "auc5_torch": 100.0,
+      "auc5_cpp": 100.0
+    },
+    {
+      "set": 60,
+      "kstop_torch": 4,
+      "kstop_cpp": 4,
+      "auc5_torch": 100.0,
+      "auc5_cpp": 100.0
+    },
+    {
+      "set": 61,
+      "kstop_torch": 4,
+      "kstop_cpp": 4,
+      "auc5_torch": 100.0,
+      "auc5_cpp": 100.0
+    },
+    {
+      "set": 62,
+      "kstop_torch": 4,
+      "kstop_cpp": 4,
+      "auc5_torch": 80.0,
+      "auc5_cpp": 80.0
+    },
+    {
+      "set": 63,
+      "kstop_torch": 5,
+      "kstop_cpp": 5,
+      "auc5_torch": 80.0,
+      "auc5_cpp": 80.0
+    },
+    {
+      "set": 64,
+      "kstop_torch": 4,
+      "kstop_cpp": 4,
+      "auc5_torch": 100.0,
+      "auc5_cpp": 100.0
+    },
+    {
+      "set": 65,
+      "kstop_torch": 4,
+      "kstop_cpp": 4,
+      "auc5_torch": 100.0,
+      "auc5_cpp": 100.0
+    },
+    {
+      "set": 66,
+      "kstop_torch": 4,
+      "kstop_cpp": 4,
+      "auc5_torch": 100.0,
+      "auc5_cpp": 100.0
+    },
+    {
+      "set": 67,
+      "kstop_torch": 4,
+      "kstop_cpp": 4,
+      "auc5_torch": 100.0,
+      "auc5_cpp": 100.0
+    },
+    {
+      "set": 68,
+      "kstop_torch": 32,
+      "kstop_cpp": 32,
+      "auc5_torch": 80.0,
+      "auc5_cpp": 80.0
+    },
+    {
+      "set": 69,
+      "kstop_torch": 4,
+      "kstop_cpp": 4,
+      "auc5_torch": 100.0,
+      "auc5_cpp": 100.0
+    },
+    {
+      "set": 70,
+      "kstop_torch": 4,
+      "kstop_cpp": 4,
+      "auc5_torch": 100.0,
+      "auc5_cpp": 100.0
+    },
+    {
+      "set": 71,
+      "kstop_torch": 4,
+      "kstop_cpp": 4,
+      "auc5_torch": 100.0,
+      "auc5_cpp": 100.0
+    },
+    {
+      "set": 72,
+      "kstop_torch": 5,
+      "kstop_cpp": 5,
+      "auc5_torch": 60.0,
+      "auc5_cpp": 60.0
+    },
+    {
+      "set": 73,
+      "kstop_torch": 4,
+      "kstop_cpp": 4,
+      "auc5_torch": 80.0,
+      "auc5_cpp": 60.0
+    },
+    {
+      "set": 74,
+      "kstop_torch": 7,
+      "kstop_cpp": 7,
+      "auc5_torch": 100.0,
+      "auc5_cpp": 100.0
+    },
+    {
+      "set": 75,
+      "kstop_torch": 4,
+      "kstop_cpp": 4,
+      "auc5_torch": 100.0,
+      "auc5_cpp": 100.0
+    },
+    {
+      "set": 76,
+      "kstop_torch": 4,
+      "kstop_cpp": 4,
+      "auc5_torch": 100.0,
+      "auc5_cpp": 100.0
+    },
+    {
+      "set": 77,
+      "kstop_torch": 4,
+      "kstop_cpp": 4,
+      "auc5_torch": 100.0,
+      "auc5_cpp": 100.0
+    },
+    {
+      "set": 78,
+      "kstop_torch": 4,
+      "kstop_cpp": 4,
+      "auc5_torch": 100.0,
+      "auc5_cpp": 100.0
+    },
+    {
+      "set": 79,
+      "kstop_torch": 4,
+      "kstop_cpp": 4,
+      "auc5_torch": 100.0,
+      "auc5_cpp": 100.0
+    },
+    {
+      "set": 80,
+      "kstop_torch": 6,
+      "kstop_cpp": 6,
+      "auc5_torch": 80.0,
+      "auc5_cpp": 60.0
+    },
+    {
+      "set": 81,
+      "kstop_torch": 5,
+      "kstop_cpp": 5,
+      "auc5_torch": 80.0,
+      "auc5_cpp": 80.0
+    },
+    {
+      "set": 82,
+      "kstop_torch": 4,
+      "kstop_cpp": 4,
+      "auc5_torch": 100.0,
+      "auc5_cpp": 100.0
+    },
+    {
+      "set": 83,
+      "kstop_torch": 5,
+      "kstop_cpp": 5,
+      "auc5_torch": 100.0,
+      "auc5_cpp": 100.0
+    },
+    {
+      "set": 84,
+      "kstop_torch": 4,
+      "kstop_cpp": 4,
+      "auc5_torch": 100.0,
+      "auc5_cpp": 100.0
+    },
+    {
+      "set": 85,
+      "kstop_torch": 4,
+      "kstop_cpp": 4,
+      "auc5_torch": 100.0,
+      "auc5_cpp": 100.0
+    },
+    {
+      "set": 86,
+      "kstop_torch": 4,
+      "kstop_cpp": 4,
+      "auc5_torch": 100.0,
+      "auc5_cpp": 100.0
+    },
+    {
+      "set": 87,
+      "kstop_torch": 4,
+      "kstop_cpp": 4,
+      "auc5_torch": 80.0,
+      "auc5_cpp": 100.0
+    },
+    {
+      "set": 88,
+      "kstop_torch": 5,
+      "kstop_cpp": 5,
+      "auc5_torch": 80.0,
+      "auc5_cpp": 60.0
+    },
+    {
+      "set": 89,
+      "kstop_torch": 4,
+      "kstop_cpp": 4,
+      "auc5_torch": 100.0,
+      "auc5_cpp": 100.0
+    },
+    {
+      "set": 90,
+      "kstop_torch": 4,
+      "kstop_cpp": 4,
+      "auc5_torch": 100.0,
+      "auc5_cpp": 100.0
+    },
+    {
+      "set": 91,
+      "kstop_torch": 4,
+      "kstop_cpp": 4,
+      "auc5_torch": 100.0,
+      "auc5_cpp": 100.0
+    },
+    {
+      "set": 92,
+      "kstop_torch": 4,
+      "kstop_cpp": 4,
+      "auc5_torch": 100.0,
+      "auc5_cpp": 100.0
+    },
+    {
+      "set": 93,
+      "kstop_torch": 4,
+      "kstop_cpp": 4,
+      "auc5_torch": 80.0,
+      "auc5_cpp": 80.0
+    },
+    {
+      "set": 94,
+      "kstop_torch": 4,
+      "kstop_cpp": 4,
+      "auc5_torch": 80.0,
+      "auc5_cpp": 80.0
+    },
+    {
+      "set": 95,
+      "kstop_torch": 4,
+      "kstop_cpp": 4,
+      "auc5_torch": 100.0,
+      "auc5_cpp": 100.0
+    },
+    {
+      "set": 96,
+      "kstop_torch": 5,
+      "kstop_cpp": 5,
+      "auc5_torch": 60.0,
+      "auc5_cpp": 80.0
+    },
+    {
+      "set": 97,
+      "kstop_torch": 4,
+      "kstop_cpp": 4,
+      "auc5_torch": 60.0,
+      "auc5_cpp": 60.0
+    },
+    {
+      "set": 98,
+      "kstop_torch": 4,
+      "kstop_cpp": 4,
+      "auc5_torch": 80.0,
+      "auc5_cpp": 80.0
+    },
+    {
+      "set": 99,
+      "kstop_torch": 4,
+      "kstop_cpp": 4,
+      "auc5_torch": 80.0,
+      "auc5_cpp": 80.0
+    },
+    {
+      "set": 100,
+      "kstop_torch": 4,
+      "kstop_cpp": 4,
+      "auc5_torch": 80.0,
+      "auc5_cpp": 80.0
+    },
+    {
+      "set": 101,
+      "kstop_torch": 4,
+      "kstop_cpp": 4,
+      "auc5_torch": 80.0,
+      "auc5_cpp": 80.0
+    },
+    {
+      "set": 102,
+      "kstop_torch": 4,
+      "kstop_cpp": 4,
+      "auc5_torch": 100.0,
+      "auc5_cpp": 100.0
+    },
+    {
+      "set": 103,
+      "kstop_torch": 4,
+      "kstop_cpp": 4,
+      "auc5_torch": 100.0,
+      "auc5_cpp": 100.0
+    },
+    {
+      "set": 104,
+      "kstop_torch": 4,
+      "kstop_cpp": 4,
+      "auc5_torch": 40.0,
+      "auc5_cpp": 60.0
+    },
+    {
+      "set": 105,
+      "kstop_torch": 6,
+      "kstop_cpp": 6,
+      "auc5_torch": 100.0,
+      "auc5_cpp": 100.0
+    },
+    {
+      "set": 106,
+      "kstop_torch": 4,
+      "kstop_cpp": 4,
+      "auc5_torch": 100.0,
+      "auc5_cpp": 100.0
+    },
+    {
+      "set": 107,
+      "kstop_torch": 4,
+      "kstop_cpp": 4,
+      "auc5_torch": 100.0,
+      "auc5_cpp": 100.0
+    },
+    {
+      "set": 108,
+      "kstop_torch": 4,
+      "kstop_cpp": 4,
+      "auc5_torch": 100.0,
+      "auc5_cpp": 100.0
+    },
+    {
+      "set": 109,
+      "kstop_torch": 6,
+      "kstop_cpp": 6,
+      "auc5_torch": 100.0,
+      "auc5_cpp": 100.0
+    },
+    {
+      "set": 110,
+      "kstop_torch": 4,
+      "kstop_cpp": 4,
+      "auc5_torch": 100.0,
+      "auc5_cpp": 100.0
+    },
+    {
+      "set": 111,
+      "kstop_torch": 5,
+      "kstop_cpp": 5,
+      "auc5_torch": 100.0,
+      "auc5_cpp": 100.0
+    },
+    {
+      "set": 112,
+      "kstop_torch": 5,
+      "kstop_cpp": 5,
+      "auc5_torch": 100.0,
+      "auc5_cpp": 100.0
+    },
+    {
+      "set": 113,
+      "kstop_torch": 4,
+      "kstop_cpp": 4,
+      "auc5_torch": 100.0,
+      "auc5_cpp": 100.0
+    },
+    {
+      "set": 114,
+      "kstop_torch": 4,
+      "kstop_cpp": 4,
+      "auc5_torch": 80.0,
+      "auc5_cpp": 80.0
+    },
+    {
+      "set": 115,
+      "kstop_torch": 5,
+      "kstop_cpp": 5,
+      "auc5_torch": 80.0,
+      "auc5_cpp": 80.0
+    },
+    {
+      "set": 116,
+      "kstop_torch": 4,
+      "kstop_cpp": 4,
+      "auc5_torch": 100.0,
+      "auc5_cpp": 100.0
+    },
+    {
+      "set": 117,
+      "kstop_torch": 5,
+      "kstop_cpp": 5,
+      "auc5_torch": 100.0,
+      "auc5_cpp": 100.0
+    },
+    {
+      "set": 118,
+      "kstop_torch": 4,
+      "kstop_cpp": 4,
+      "auc5_torch": 100.0,
+      "auc5_cpp": 100.0
+    },
+    {
+      "set": 119,
+      "kstop_torch": 4,
+      "kstop_cpp": 4,
+      "auc5_torch": 100.0,
+      "auc5_cpp": 100.0
+    },
+    {
+      "set": 120,
+      "kstop_torch": 4,
+      "kstop_cpp": 4,
+      "auc5_torch": 80.0,
+      "auc5_cpp": 60.0
+    },
+    {
+      "set": 121,
+      "kstop_torch": 4,
+      "kstop_cpp": 4,
+      "auc5_torch": 100.0,
+      "auc5_cpp": 100.0
+    },
+    {
+      "set": 122,
+      "kstop_torch": 4,
+      "kstop_cpp": 4,
+      "auc5_torch": 100.0,
+      "auc5_cpp": 100.0
+    },
+    {
+      "set": 123,
+      "kstop_torch": 6,
+      "kstop_cpp": 5,
+      "auc5_torch": 100.0,
+      "auc5_cpp": 100.0
+    },
+    {
+      "set": 124,
+      "kstop_torch": 4,
+      "kstop_cpp": 4,
+      "auc5_torch": 100.0,
+      "auc5_cpp": 100.0
+    },
+    {
+      "set": 125,
+      "kstop_torch": 4,
+      "kstop_cpp": 4,
+      "auc5_torch": 100.0,
+      "auc5_cpp": 100.0
+    },
+    {
+      "set": 126,
+      "kstop_torch": 4,
+      "kstop_cpp": 4,
+      "auc5_torch": 100.0,
+      "auc5_cpp": 100.0
+    },
+    {
+      "set": 127,
+      "kstop_torch": 4,
+      "kstop_cpp": 4,
+      "auc5_torch": 100.0,
+      "auc5_cpp": 100.0
+    },
+    {
+      "set": 128,
+      "kstop_torch": 4,
+      "kstop_cpp": 4,
+      "auc5_torch": 100.0,
+      "auc5_cpp": 100.0
+    },
+    {
+      "set": 129,
+      "kstop_torch": 4,
+      "kstop_cpp": 4,
+      "auc5_torch": 100.0,
+      "auc5_cpp": 100.0
+    }
+  ]
+}

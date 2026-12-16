@@ -1,0 +1,38 @@
+{
+  "timestamp_utc": "2026-12-16T10:20:02+00:00",
+  "command": "ncu --csv --kernel-name regex:flash_attn_ext_f16 --launch-count 2 --metrics launch__registers_per_thread,launch__shared_mem_per_block_dynamic,launch__occupancy_limit_registers,launch__occupancy_limit_shared_mem,sm__warps_active.avg.pct_of_peak_sustained_active,gpu__time_duration.sum,smsp__inst_executed.sum,dram__bytes_read.sum,dram__bytes_write.sum cpp_ggml/build-cuda/bin/test_fa_f32acc cuda",
+  "device": "NVIDIA GeForce RTX 4090 (sm_89)",
+  "case": "test_fa_f32acc long case: 64-dim maskless GQA=1, Q=2048, heads=16, nkeys=8192, ncols1=64 F32ACC vs default",
+  "kernels": [
+    {
+      "kernel": "void flash_attn_ext_f16<64, 64, 64, 1, 0, 0, 0, 1, 1, 1>(const float2 *, const char *, const char *, const __half *, const float *, const int *, const int *, float *, float2 *, float, float, float, float, unsigned int, float, int, uint3, int, int, int, int, int, int, int, int, int, int, int, long, int, int, long, int, int, int, int, long, long, fattn_bias_indexed)",
+      "use_f32acc": true,
+      "metrics": {
+        "launch__registers_per_thread": "227",
+        "launch__shared_mem_per_block_dynamic": "25,600",
+        "launch__occupancy_limit_registers": "2",
+        "launch__occupancy_limit_shared_mem": "2",
+        "sm__warps_active.avg.pct_of_peak_sustained_active": "16.64",
+        "gpu__time_duration.sum": "898,848",
+        "smsp__inst_executed.sum": "189,061,120",
+        "dram__bytes_read.sum": "42,048,768",
+        "dram__bytes_write.sum": "169,856"
+      }
+    },
+    {
+      "kernel": "void flash_attn_ext_f16<64, 64, 64, 1, 0, 0, 0, 1, 1, 0>(const float2 *, const char *, const char *, const __half *, const float *, const int *, const int *, float *, float2 *, float, float, float, float, unsigned int, float, int, uint3, int, int, int, int, int, int, int, int, int, int, int, long, int, int, long, int, int, int, int, long, long, fattn_bias_indexed)",
+      "use_f32acc": false,
+      "metrics": {
+        "launch__registers_per_thread": "204",
+        "launch__shared_mem_per_block_dynamic": "17,408",
+        "launch__occupancy_limit_registers": "2",
+        "launch__occupancy_limit_shared_mem": "3",
+        "sm__warps_active.avg.pct_of_peak_sustained_active": "16.59",
+        "gpu__time_duration.sum": "892,704",
+        "smsp__inst_executed.sum": "185,697,280",
+        "dram__bytes_read.sum": "51,148,928",
+        "dram__bytes_write.sum": "9,984"
+      }
+    }
+  ]
+}

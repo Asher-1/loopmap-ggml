@@ -1,0 +1,1519 @@
+{
+  "dataset": "tav2_wb",
+  "data_root": "data/map-anything-benchmarking/tav2_wb",
+  "scenes": [
+    "DesertGasStation",
+    "OldScandinavia",
+    "PolarSciFi"
+  ],
+  "frame_counts": {
+    "DesertGasStation": 226,
+    "OldScandinavia": 718,
+    "PolarSciFi": 532
+  },
+  "resolution": "512x336",
+  "views": [
+    2,
+    4,
+    8,
+    16,
+    24,
+    32
+  ],
+  "sets_per_pair": 1,
+  "arms": [
+    "torch",
+    "cpp-cuda",
+    "cpp-vulkan"
+  ],
+  "gguf": "/home/asher/develop/code/dl/loopmap-ggml/cpp_ggml/models/gguf/loopmap-f16.gguf",
+  "cpp_fast": true,
+  "max_steps": 0,
+  "me_views": [
+    16,
+    24,
+    32,
+    48,
+    64,
+    96,
+    128
+  ],
+  "chunk_tokens": 8192,
+  "host_offload_above_patches": -1,
+  "aggregation": "sets averaged inside each view count, then view counts averaged with equal weight (paper protocol)",
+  "final": {
+    "torch": {
+      "pose_auc_1": 26.13940741482817,
+      "pose_auc_5": 45.47596043248217,
+      "pose_auc_30": 64.84819001362949,
+      "pose_ate_rmse": 0.1773703572913613,
+      "ray_dirs_err_deg": 0.5297122847383703,
+      "depth_abs_rel": 0.3353964686393738,
+      "depth_inlier_thres_103": 0.17720579876590314,
+      "pointmaps_abs_rel": 0.559765390948289,
+      "pointmaps_inlier_thres_103": 0.26177262566569776
+    },
+    "cpp-cuda": {
+      "pose_auc_1": 26.541770557373642,
+      "pose_auc_5": 45.955112721417066,
+      "pose_auc_30": 65.74867585728386,
+      "pose_ate_rmse": 0.15494491093159973,
+      "ray_dirs_err_deg": 0.5389686359903189,
+      "depth_abs_rel": 0.29694332182407385,
+      "depth_inlier_thres_103": 0.191307502759931,
+      "pointmaps_abs_rel": 0.4741269612891806,
+      "pointmaps_inlier_thres_103": 0.2768448566397031
+    },
+    "cpp-vulkan": {
+      "pose_auc_1": 26.40393448948849,
+      "pose_auc_5": 46.581862166714906,
+      "pose_auc_30": 65.31985583309216,
+      "pose_ate_rmse": 0.1490234191346204,
+      "ray_dirs_err_deg": 0.5339453731818745,
+      "depth_abs_rel": 0.3003482828951544,
+      "depth_inlier_thres_103": 0.18326651831416207,
+      "pointmaps_abs_rel": 0.4857956512520711,
+      "pointmaps_inlier_thres_103": 0.2821339045444296
+    }
+  },
+  "kstop_final": {
+    "torch": {
+      "mean": 18.666666666666668,
+      "median": 13.5,
+      "min": 4,
+      "max": 32,
+      "n": 18
+    },
+    "cpp-cuda": {
+      "mean": 19.72222222222222,
+      "median": 23.5,
+      "min": 4,
+      "max": 32,
+      "n": 18,
+      "equal_vs_torch": 15,
+      "n_vs_torch": 18,
+      "diff_hist": {
+        "-2": 1,
+        "-1": 1,
+        "0": 15,
+        "22": 1
+      }
+    },
+    "cpp-vulkan": {
+      "mean": 19.833333333333332,
+      "median": 24.5,
+      "min": 4,
+      "max": 32,
+      "n": 18,
+      "equal_vs_torch": 16,
+      "n_vs_torch": 18,
+      "diff_hist": {
+        "-1": 1,
+        "0": 16,
+        "22": 1
+      }
+    }
+  },
+  "failures": {
+    "2": {
+      "torch": 0,
+      "cpp-cuda": 0,
+      "cpp-vulkan": 0
+    },
+    "4": {
+      "torch": 0,
+      "cpp-cuda": 0,
+      "cpp-vulkan": 0
+    },
+    "8": {
+      "torch": 0,
+      "cpp-cuda": 0,
+      "cpp-vulkan": 0
+    },
+    "16": {
+      "torch": 0,
+      "cpp-cuda": 0,
+      "cpp-vulkan": 0
+    },
+    "24": {
+      "torch": 0,
+      "cpp-cuda": 0,
+      "cpp-vulkan": 0
+    },
+    "32": {
+      "torch": 0,
+      "cpp-cuda": 0,
+      "cpp-vulkan": 0
+    }
+  },
+  "per_view": {
+    "2": {
+      "scenes": [
+        "DesertGasStation",
+        "OldScandinavia",
+        "PolarSciFi"
+      ],
+      "sets": 3,
+      "schedule": "plain",
+      "rows": [
+        {
+          "set": 0,
+          "scene": "DesertGasStation",
+          "instances": [
+            "images/00000502_0",
+            "images/00000337_0"
+          ],
+          "metrics": {
+            "torch": {
+              "pointmaps_abs_rel": 0.04928472265601158,
+              "pointmaps_inlier_thres_103": 0.5431700944900513,
+              "depth_abs_rel": 0.051605209708213806,
+              "depth_inlier_thres_103": 0.3926147222518921,
+              "ray_dirs_err_deg": 1.0795427560806274,
+              "pose_ate_rmse": 0.0028609336457497223,
+              "pose_auc_1": 0.0,
+              "pose_auc_5": 0.0,
+              "pose_auc_30": 83.33333333333334
+            },
+            "cpp-cuda": {
+              "pointmaps_abs_rel": 0.04835433512926102,
+              "pointmaps_inlier_thres_103": 0.5613211989402771,
+              "depth_abs_rel": 0.04966052249073982,
+              "depth_inlier_thres_103": 0.4057372808456421,
+              "ray_dirs_err_deg": 1.039672464132309,
+              "pose_ate_rmse": 0.0025653473625411784,
+              "pose_auc_1": 0.0,
+              "pose_auc_5": 0.0,
+              "pose_auc_30": 83.33333333333334
+            },
+            "cpp-vulkan": {
+              "pointmaps_abs_rel": 0.0479159876704216,
+              "pointmaps_inlier_thres_103": 0.5639335513114929,
+              "depth_abs_rel": 0.04937249422073364,
+              "depth_inlier_thres_103": 0.40478456020355225,
+              "ray_dirs_err_deg": 0.9946922063827515,
+              "pose_ate_rmse": 0.0029118668092450103,
+              "pose_auc_1": 0.0,
+              "pose_auc_5": 0.0,
+              "pose_auc_30": 83.33333333333334
+            }
+          },
+          "kstop": {
+            "torch": 5,
+            "cpp-cuda": 5,
+            "cpp-vulkan": 5
+          },
+          "error": {},
+          "stop_steps": {
+            "cpp-cuda": [
+              5
+            ],
+            "cpp-vulkan": [
+              5
+            ],
+            "torch": [
+              5
+            ]
+          }
+        },
+        {
+          "set": 1,
+          "scene": "OldScandinavia",
+          "instances": [
+            "images/00013605_0",
+            "images/00004627_0"
+          ],
+          "metrics": {
+            "torch": {
+              "pointmaps_abs_rel": 0.381003737449646,
+              "pointmaps_inlier_thres_103": 0.016352394595742226,
+              "depth_abs_rel": 0.37950780987739563,
+              "depth_inlier_thres_103": 0.0176104623824358,
+              "ray_dirs_err_deg": 0.12494829669594765,
+              "pose_ate_rmse": 0.0004338616001264027,
+              "pose_auc_1": 0.0,
+              "pose_auc_5": 0.0,
+              "pose_auc_30": 0.0
+            },
+            "cpp-cuda": {
+              "pointmaps_abs_rel": 0.37877964973449707,
+              "pointmaps_inlier_thres_103": 0.01651197299361229,
+              "depth_abs_rel": 0.37740516662597656,
+              "depth_inlier_thres_103": 0.017356378957629204,
+              "ray_dirs_err_deg": 0.12724610790610313,
+              "pose_ate_rmse": 0.00038264035812350775,
+              "pose_auc_1": 0.0,
+              "pose_auc_5": 0.0,
+              "pose_auc_30": 0.0
+            },
+            "cpp-vulkan": {
+              "pointmaps_abs_rel": 0.3784607946872711,
+              "pointmaps_inlier_thres_103": 0.0164073146879673,
+              "depth_abs_rel": 0.3764820098876953,
+              "depth_inlier_thres_103": 0.0176710095256567,
+              "ray_dirs_err_deg": 0.13758224248886108,
+              "pose_ate_rmse": 0.0002967492850055749,
+              "pose_auc_1": 0.0,
+              "pose_auc_5": 0.0,
+              "pose_auc_30": 0.0
+            }
+          },
+          "kstop": {
+            "torch": 4,
+            "cpp-cuda": 4,
+            "cpp-vulkan": 4
+          },
+          "error": {},
+          "stop_steps": {
+            "cpp-cuda": [
+              4
+            ],
+            "cpp-vulkan": [
+              4
+            ],
+            "torch": [
+              4
+            ]
+          }
+        },
+        {
+          "set": 2,
+          "scene": "PolarSciFi",
+          "instances": [
+            "images/00000404_0",
+            "images/00000231_1"
+          ],
+          "metrics": {
+            "torch": {
+              "pointmaps_abs_rel": 1.7834358215332031,
+              "pointmaps_inlier_thres_103": 0.0055483863689005375,
+              "depth_abs_rel": 1.295763373374939,
+              "depth_inlier_thres_103": 0.0,
+              "ray_dirs_err_deg": 0.5021462813019753,
+              "pose_ate_rmse": 0.5396671485029456,
+              "pose_auc_1": 0.0,
+              "pose_auc_5": 0.0,
+              "pose_auc_30": 0.0
+            },
+            "cpp-cuda": {
+              "pointmaps_abs_rel": 1.6928791999816895,
+              "pointmaps_inlier_thres_103": 0.0021682013757526875,
+              "depth_abs_rel": 1.1555759906768799,
+              "depth_inlier_thres_103": 0.0,
+              "ray_dirs_err_deg": 1.0250760912895203,
+              "pose_ate_rmse": 0.341412283508163,
+              "pose_auc_1": 0.0,
+              "pose_auc_5": 0.0,
+              "pose_auc_30": 0.0
+            },
+            "cpp-vulkan": {
+              "pointmaps_abs_rel": 1.6543134450912476,
+              "pointmaps_inlier_thres_103": 0.0021507625933736563,
+              "depth_abs_rel": 1.0883936882019043,
+              "depth_inlier_thres_103": 0.0,
+              "ray_dirs_err_deg": 0.9888468384742737,
+              "pose_ate_rmse": 0.30038230350899064,
+              "pose_auc_1": 0.0,
+              "pose_auc_5": 0.0,
+              "pose_auc_30": 0.0
+            }
+          },
+          "kstop": {
+            "torch": 10,
+            "cpp-cuda": 32,
+            "cpp-vulkan": 32
+          },
+          "error": {},
+          "stop_steps": {
+            "cpp-cuda": [
+              32
+            ],
+            "cpp-vulkan": [
+              32
+            ],
+            "torch": [
+              10
+            ]
+          }
+        }
+      ]
+    },
+    "4": {
+      "scenes": [
+        "DesertGasStation",
+        "OldScandinavia",
+        "PolarSciFi"
+      ],
+      "sets": 3,
+      "schedule": "plain",
+      "rows": [
+        {
+          "set": 0,
+          "scene": "DesertGasStation",
+          "instances": [
+            "images/00000502_0",
+            "images/00000337_0",
+            "images/00000212_1",
+            "images/00000135_1"
+          ],
+          "metrics": {
+            "torch": {
+              "pointmaps_abs_rel": 0.0338088795542717,
+              "pointmaps_inlier_thres_103": 0.7964289784431458,
+              "depth_abs_rel": 0.04872807860374451,
+              "depth_inlier_thres_103": 0.2577595114707947,
+              "ray_dirs_err_deg": 0.8409667834639549,
+              "pose_ate_rmse": 0.017104728133251097,
+              "pose_auc_1": 0.0,
+              "pose_auc_5": 46.666666666666664,
+              "pose_auc_30": 90.55555555555554
+            },
+            "cpp-cuda": {
+              "pointmaps_abs_rel": 0.03643209859728813,
+              "pointmaps_inlier_thres_103": 0.7848281860351562,
+              "depth_abs_rel": 0.047729022800922394,
+              "depth_inlier_thres_103": 0.3320680558681488,
+              "ray_dirs_err_deg": 0.7778192684054375,
+              "pose_ate_rmse": 0.017294723631566034,
+              "pose_auc_1": 0.0,
+              "pose_auc_5": 49.999999999999986,
+              "pose_auc_30": 90.55555555555554
+            },
+            "cpp-vulkan": {
+              "pointmaps_abs_rel": 0.03580354154109955,
+              "pointmaps_inlier_thres_103": 0.7899877429008484,
+              "depth_abs_rel": 0.0474698543548584,
+              "depth_inlier_thres_103": 0.33183953166007996,
+              "ray_dirs_err_deg": 0.7685237340629101,
+              "pose_ate_rmse": 0.017698436642137702,
+              "pose_auc_1": 0.0,
+              "pose_auc_5": 53.333333333333336,
+              "pose_auc_30": 91.11111111111111
+            }
+          },
+          "kstop": {
+            "torch": 10,
+            "cpp-cuda": 9,
+            "cpp-vulkan": 9
+          },
+          "error": {},
+          "stop_steps": {
+            "cpp-cuda": [
+              9
+            ],
+            "cpp-vulkan": [
+              9
+            ],
+            "torch": [
+              10
+            ]
+          }
+        },
+        {
+          "set": 1,
+          "scene": "OldScandinavia",
+          "instances": [
+            "images/00013605_0",
+            "images/00004627_0",
+            "images/00006720_1",
+            "images/00000198_0"
+          ],
+          "metrics": {
+            "torch": {
+              "pointmaps_abs_rel": 1.0159437656402588,
+              "pointmaps_inlier_thres_103": 0.0018939799629151821,
+              "depth_abs_rel": 1.1692914962768555,
+              "depth_inlier_thres_103": 0.0018882068106904626,
+              "ray_dirs_err_deg": 0.5560806430876255,
+              "pose_ate_rmse": 0.38526164220749626,
+              "pose_auc_1": 0.0,
+              "pose_auc_5": 26.666666666666668,
+              "pose_auc_30": 32.22222222222222
+            },
+            "cpp-cuda": {
+              "pointmaps_abs_rel": 1.0124247074127197,
+              "pointmaps_inlier_thres_103": 0.0020553390495479107,
+              "depth_abs_rel": 1.1595898866653442,
+              "depth_inlier_thres_103": 0.0020771913696080446,
+              "ray_dirs_err_deg": 0.4738798011094332,
+              "pose_ate_rmse": 0.3878398592327034,
+              "pose_auc_1": 0.0,
+              "pose_auc_5": 26.666666666666668,
+              "pose_auc_30": 32.22222222222222
+            },
+            "cpp-vulkan": {
+              "pointmaps_abs_rel": 1.0256011486053467,
+              "pointmaps_inlier_thres_103": 0.002024795161560178,
+              "depth_abs_rel": 1.164604663848877,
+              "depth_inlier_thres_103": 0.0020698581356555223,
+              "ray_dirs_err_deg": 0.48129547387361526,
+              "pose_ate_rmse": 0.39049071455544504,
+              "pose_auc_1": 0.0,
+              "pose_auc_5": 26.666666666666668,
+              "pose_auc_30": 32.22222222222222
+            }
+          },
+          "kstop": {
+            "torch": 17,
+            "cpp-cuda": 15,
+            "cpp-vulkan": 17
+          },
+          "error": {},
+          "stop_steps": {
+            "cpp-cuda": [
+              15
+            ],
+            "cpp-vulkan": [
+              17
+            ],
+            "torch": [
+              17
+            ]
+          }
+        },
+        {
+          "set": 2,
+          "scene": "PolarSciFi",
+          "instances": [
+            "images/00000404_0",
+            "images/00000231_1",
+            "images/00000092_0",
+            "images/00000004_0"
+          ],
+          "metrics": {
+            "torch": {
+              "pointmaps_abs_rel": 0.44226914644241333,
+              "pointmaps_inlier_thres_103": 0.14523598551750183,
+              "depth_abs_rel": 0.4697396755218506,
+              "depth_inlier_thres_103": 0.004721510224044323,
+              "ray_dirs_err_deg": 0.21420492976903915,
+              "pose_ate_rmse": 0.2182342233004506,
+              "pose_auc_1": 16.666666666666664,
+              "pose_auc_5": 43.33333333333333,
+              "pose_auc_30": 62.22222222222222
+            },
+            "cpp-cuda": {
+              "pointmaps_abs_rel": 0.43287402391433716,
+              "pointmaps_inlier_thres_103": 0.1321188360452652,
+              "depth_abs_rel": 0.4628569483757019,
+              "depth_inlier_thres_103": 0.0047120992094278336,
+              "ray_dirs_err_deg": 0.22623697109520435,
+              "pose_ate_rmse": 0.21677384276526268,
+              "pose_auc_1": 16.666666666666664,
+              "pose_auc_5": 43.33333333333333,
+              "pose_auc_30": 62.22222222222222
+            },
+            "cpp-vulkan": {
+              "pointmaps_abs_rel": 0.4347136318683624,
+              "pointmaps_inlier_thres_103": 0.13697580993175507,
+              "depth_abs_rel": 0.46256494522094727,
+              "depth_inlier_thres_103": 0.004685528110712767,
+              "ray_dirs_err_deg": 0.2307998649775982,
+              "pose_ate_rmse": 0.21686199005144222,
+              "pose_auc_1": 16.666666666666664,
+              "pose_auc_5": 43.33333333333333,
+              "pose_auc_30": 62.22222222222222
+            }
+          },
+          "kstop": {
+            "torch": 6,
+            "cpp-cuda": 6,
+            "cpp-vulkan": 6
+          },
+          "error": {},
+          "stop_steps": {
+            "cpp-cuda": [
+              6
+            ],
+            "cpp-vulkan": [
+              6
+            ],
+            "torch": [
+              6
+            ]
+          }
+        }
+      ]
+    },
+    "8": {
+      "scenes": [
+        "DesertGasStation",
+        "OldScandinavia",
+        "PolarSciFi"
+      ],
+      "sets": 3,
+      "schedule": "plain",
+      "rows": [
+        {
+          "set": 0,
+          "scene": "DesertGasStation",
+          "instances": [
+            "images/00000502_0",
+            "images/00000337_0",
+            "images/00000212_1",
+            "images/00000135_1",
+            "images/00000047_1",
+            "images/00000270_1",
+            "images/00000198_0",
+            "images/00000543_1"
+          ],
+          "metrics": {
+            "torch": {
+              "pointmaps_abs_rel": 0.057123225182294846,
+              "pointmaps_inlier_thres_103": 0.33130884170532227,
+              "depth_abs_rel": 0.05600326508283615,
+              "depth_inlier_thres_103": 0.40365666151046753,
+              "ray_dirs_err_deg": 0.8224583379924297,
+              "pose_ate_rmse": 0.035374531177933585,
+              "pose_auc_1": 3.571428571428571,
+              "pose_auc_5": 42.142857142857146,
+              "pose_auc_30": 84.28571428571429
+            },
+            "cpp-cuda": {
+              "pointmaps_abs_rel": 0.04439195618033409,
+              "pointmaps_inlier_thres_103": 0.6188182830810547,
+              "depth_abs_rel": 0.043983131647109985,
+              "depth_inlier_thres_103": 0.48101240396499634,
+              "ray_dirs_err_deg": 0.6930616106837988,
+              "pose_ate_rmse": 0.02062198879763677,
+              "pose_auc_1": 3.571428571428571,
+              "pose_auc_5": 53.57142857142857,
+              "pose_auc_30": 89.88095238095238
+            },
+            "cpp-vulkan": {
+              "pointmaps_abs_rel": 0.04095909744501114,
+              "pointmaps_inlier_thres_103": 0.6746350526809692,
+              "depth_abs_rel": 0.04401181638240814,
+              "depth_inlier_thres_103": 0.4938119947910309,
+              "ray_dirs_err_deg": 0.6888376753777266,
+              "pose_ate_rmse": 0.01877301678966556,
+              "pose_auc_1": 14.285714285714285,
+              "pose_auc_5": 55.714285714285715,
+              "pose_auc_30": 90.95238095238095
+            }
+          },
+          "kstop": {
+            "torch": 32,
+            "cpp-cuda": 32,
+            "cpp-vulkan": 32
+          },
+          "error": {},
+          "stop_steps": {
+            "cpp-cuda": [
+              32
+            ],
+            "cpp-vulkan": [
+              32
+            ],
+            "torch": [
+              32
+            ]
+          }
+        },
+        {
+          "set": 1,
+          "scene": "OldScandinavia",
+          "instances": [
+            "images/00013605_0",
+            "images/00004627_0",
+            "images/00006720_1",
+            "images/00000198_0",
+            "images/00006004_1",
+            "images/00003844_1",
+            "images/00010253_0",
+            "images/00004236_0"
+          ],
+          "metrics": {
+            "torch": {
+              "pointmaps_abs_rel": 1.4773383140563965,
+              "pointmaps_inlier_thres_103": 0.004374004900455475,
+              "depth_abs_rel": 0.26879018545150757,
+              "depth_inlier_thres_103": 0.1198975145816803,
+              "ray_dirs_err_deg": 0.859045747667551,
+              "pose_ate_rmse": 0.6441250159737146,
+              "pose_auc_1": 0.0,
+              "pose_auc_5": 7.142857142857142,
+              "pose_auc_30": 10.95238095238095
+            },
+            "cpp-cuda": {
+              "pointmaps_abs_rel": 1.4656763076782227,
+              "pointmaps_inlier_thres_103": 0.011497719213366508,
+              "depth_abs_rel": 0.27002012729644775,
+              "depth_inlier_thres_103": 0.10884576290845871,
+              "ray_dirs_err_deg": 0.7818534020334482,
+              "pose_ate_rmse": 0.6767584652647594,
+              "pose_auc_1": 3.571428571428571,
+              "pose_auc_5": 7.857142857142857,
+              "pose_auc_30": 13.214285714285712
+            },
+            "cpp-vulkan": {
+              "pointmaps_abs_rel": 1.6722807884216309,
+              "pointmaps_inlier_thres_103": 0.007457762956619263,
+              "depth_abs_rel": 0.2849823236465454,
+              "depth_inlier_thres_103": 0.10976459085941315,
+              "ray_dirs_err_deg": 0.763557999394834,
+              "pose_ate_rmse": 0.6035531772647446,
+              "pose_auc_1": 0.0,
+              "pose_auc_5": 7.142857142857142,
+              "pose_auc_30": 11.904761904761903
+            }
+          },
+          "kstop": {
+            "torch": 32,
+            "cpp-cuda": 32,
+            "cpp-vulkan": 32
+          },
+          "error": {},
+          "stop_steps": {
+            "cpp-cuda": [
+              32
+            ],
+            "cpp-vulkan": [
+              32
+            ],
+            "torch": [
+              32
+            ]
+          }
+        },
+        {
+          "set": 2,
+          "scene": "PolarSciFi",
+          "instances": [
+            "images/00000404_0",
+            "images/00000231_1",
+            "images/00000092_0",
+            "images/00000004_0",
+            "images/00000411_0",
+            "images/00000307_1",
+            "images/00000432_1",
+            "images/00000482_1"
+          ],
+          "metrics": {
+            "torch": {
+              "pointmaps_abs_rel": 0.3576800227165222,
+              "pointmaps_inlier_thres_103": 0.1173834353685379,
+              "depth_abs_rel": 0.2699521780014038,
+              "depth_inlier_thres_103": 0.0035667731426656246,
+              "ray_dirs_err_deg": 0.18616902735084295,
+              "pose_ate_rmse": 0.10710351187243776,
+              "pose_auc_1": 67.85714285714286,
+              "pose_auc_5": 73.57142857142858,
+              "pose_auc_30": 87.61904761904763
+            },
+            "cpp-cuda": {
+              "pointmaps_abs_rel": 0.3787233829498291,
+              "pointmaps_inlier_thres_103": 0.12550994753837585,
+              "depth_abs_rel": 0.2582482099533081,
+              "depth_inlier_thres_103": 0.003754874225705862,
+              "ray_dirs_err_deg": 0.1806800765916705,
+              "pose_ate_rmse": 0.10260003862351907,
+              "pose_auc_1": 67.85714285714286,
+              "pose_auc_5": 73.57142857142858,
+              "pose_auc_30": 87.02380952380952
+            },
+            "cpp-vulkan": {
+              "pointmaps_abs_rel": 0.37776675820350647,
+              "pointmaps_inlier_thres_103": 0.12244521081447601,
+              "depth_abs_rel": 0.25942596793174744,
+              "depth_inlier_thres_103": 0.0036792117170989513,
+              "ray_dirs_err_deg": 0.16665549110621214,
+              "pose_ate_rmse": 0.10301880401443222,
+              "pose_auc_1": 64.28571428571429,
+              "pose_auc_5": 72.85714285714285,
+              "pose_auc_30": 86.9047619047619
+            }
+          },
+          "kstop": {
+            "torch": 7,
+            "cpp-cuda": 7,
+            "cpp-vulkan": 7
+          },
+          "error": {},
+          "stop_steps": {
+            "cpp-cuda": [
+              7
+            ],
+            "cpp-vulkan": [
+              7
+            ],
+            "torch": [
+              7
+            ]
+          }
+        }
+      ]
+    },
+    "16": {
+      "scenes": [
+        "DesertGasStation",
+        "OldScandinavia",
+        "PolarSciFi"
+      ],
+      "sets": 3,
+      "schedule": "memory-efficient",
+      "rows": [
+        {
+          "set": 0,
+          "scene": "DesertGasStation",
+          "instances": [
+            "images/00000502_0",
+            "images/00000337_0",
+            "images/00000212_1",
+            "images/00000135_1",
+            "images/00000047_1",
+            "images/00000270_1",
+            "images/00000198_0",
+            "images/00000543_1",
+            "images/00000251_0",
+            "images/00000070_1",
+            "images/00000159_0",
+            "images/00000270_0",
+            "images/00000271_1",
+            "images/00000310_0",
+            "images/00000128_1",
+            "images/00000412_1"
+          ],
+          "metrics": {
+            "torch": {
+              "pointmaps_abs_rel": 0.05078422278165817,
+              "pointmaps_inlier_thres_103": 0.41048040986061096,
+              "depth_abs_rel": 0.06507518142461777,
+              "depth_inlier_thres_103": 0.22802504897117615,
+              "ray_dirs_err_deg": 0.6691147373057902,
+              "pose_ate_rmse": 0.025498876144337178,
+              "pose_auc_1": 21.666666666666668,
+              "pose_auc_5": 59.833333333333336,
+              "pose_auc_30": 90.69444444444443
+            },
+            "cpp-cuda": {
+              "pointmaps_abs_rel": 0.055927060544490814,
+              "pointmaps_inlier_thres_103": 0.33279192447662354,
+              "depth_abs_rel": 0.0694166049361229,
+              "depth_inlier_thres_103": 0.2425975352525711,
+              "ray_dirs_err_deg": 0.8916511083953083,
+              "pose_ate_rmse": 0.027890996640674855,
+              "pose_auc_1": 20.0,
+              "pose_auc_5": 53.666666666666664,
+              "pose_auc_30": 88.97222222222223
+            },
+            "cpp-vulkan": {
+              "pointmaps_abs_rel": 0.0519314780831337,
+              "pointmaps_inlier_thres_103": 0.35547152161598206,
+              "depth_abs_rel": 0.0630987137556076,
+              "depth_inlier_thres_103": 0.23750293254852295,
+              "ray_dirs_err_deg": 0.6597707662731409,
+              "pose_ate_rmse": 0.026639113560286053,
+              "pose_auc_1": 18.333333333333332,
+              "pose_auc_5": 58.333333333333336,
+              "pose_auc_30": 90.52777777777779
+            }
+          },
+          "kstop": {
+            "torch": 32,
+            "cpp-cuda": 32,
+            "cpp-vulkan": 32
+          },
+          "error": {},
+          "stop_steps": {
+            "cpp-cuda": [
+              32
+            ],
+            "cpp-vulkan": [
+              32
+            ],
+            "torch": [
+              32
+            ]
+          }
+        },
+        {
+          "set": 1,
+          "scene": "OldScandinavia",
+          "instances": [
+            "images/00013605_0",
+            "images/00004627_0",
+            "images/00006720_1",
+            "images/00000198_0",
+            "images/00006004_1",
+            "images/00003844_1",
+            "images/00010253_0",
+            "images/00004236_0",
+            "images/00010766_1",
+            "images/00002394_1",
+            "images/00008700_1",
+            "images/00000364_1",
+            "images/00004037_1",
+            "images/00008114_1",
+            "images/00011035_0",
+            "images/00011424_1"
+          ],
+          "metrics": {
+            "torch": {
+              "pointmaps_abs_rel": 0.6133078932762146,
+              "pointmaps_inlier_thres_103": 0.012306315824389458,
+              "depth_abs_rel": 0.2624455690383911,
+              "depth_inlier_thres_103": 0.13805706799030304,
+              "ray_dirs_err_deg": 0.5893944371491671,
+              "pose_ate_rmse": 0.24279186159359784,
+              "pose_auc_1": 6.666666666666667,
+              "pose_auc_5": 22.666666666666664,
+              "pose_auc_30": 49.25
+            },
+            "cpp-cuda": {
+              "pointmaps_abs_rel": 0.37103015184402466,
+              "pointmaps_inlier_thres_103": 0.011720724403858185,
+              "depth_abs_rel": 0.2839103639125824,
+              "depth_inlier_thres_103": 0.0467030368745327,
+              "ray_dirs_err_deg": 0.4940256462432444,
+              "pose_ate_rmse": 0.2639567437780568,
+              "pose_auc_1": 10.0,
+              "pose_auc_5": 19.5,
+              "pose_auc_30": 58.97222222222223
+            },
+            "cpp-vulkan": {
+              "pointmaps_abs_rel": 0.6134046912193298,
+              "pointmaps_inlier_thres_103": 0.011389050632715225,
+              "depth_abs_rel": 0.3040831983089447,
+              "depth_inlier_thres_103": 0.05733252316713333,
+              "ray_dirs_err_deg": 0.630231473594904,
+              "pose_ate_rmse": 0.2373789197326661,
+              "pose_auc_1": 11.666666666666666,
+              "pose_auc_5": 23.333333333333332,
+              "pose_auc_30": 51.61111111111112
+            }
+          },
+          "kstop": {
+            "torch": 32,
+            "cpp-cuda": 32,
+            "cpp-vulkan": 32
+          },
+          "error": {},
+          "stop_steps": {
+            "cpp-cuda": [
+              32
+            ],
+            "cpp-vulkan": [
+              32
+            ],
+            "torch": [
+              32
+            ]
+          }
+        },
+        {
+          "set": 2,
+          "scene": "PolarSciFi",
+          "instances": [
+            "images/00000404_0",
+            "images/00000231_1",
+            "images/00000092_0",
+            "images/00000004_0",
+            "images/00000411_0",
+            "images/00000307_1",
+            "images/00000432_1",
+            "images/00000482_1",
+            "images/00000308_0",
+            "images/00000492_0",
+            "images/00000341_1",
+            "images/00000290_1",
+            "images/00000233_1",
+            "images/00000529_0",
+            "images/00000450_0",
+            "images/00000244_0"
+          ],
+          "metrics": {
+            "torch": {
+              "pointmaps_abs_rel": 0.06396593153476715,
+              "pointmaps_inlier_thres_103": 0.12627294659614563,
+              "depth_abs_rel": 0.05980302765965462,
+              "depth_inlier_thres_103": 0.27425575256347656,
+              "ray_dirs_err_deg": 0.2908805897459388,
+              "pose_ate_rmse": 0.02530546390357503,
+              "pose_auc_1": 77.5,
+              "pose_auc_5": 93.50000000000001,
+              "pose_auc_30": 98.83333333333333
+            },
+            "cpp-cuda": {
+              "pointmaps_abs_rel": 0.06261010468006134,
+              "pointmaps_inlier_thres_103": 0.16342481970787048,
+              "depth_abs_rel": 0.05981294810771942,
+              "depth_inlier_thres_103": 0.27465564012527466,
+              "ray_dirs_err_deg": 0.3251844746991992,
+              "pose_ate_rmse": 0.02448917258269685,
+              "pose_auc_1": 73.33333333333333,
+              "pose_auc_5": 92.66666666666666,
+              "pose_auc_30": 98.6111111111111
+            },
+            "cpp-vulkan": {
+              "pointmaps_abs_rel": 0.0627557635307312,
+              "pointmaps_inlier_thres_103": 0.15928462147712708,
+              "depth_abs_rel": 0.060603879392147064,
+              "depth_inlier_thres_103": 0.2633645534515381,
+              "ray_dirs_err_deg": 0.342006862629205,
+              "pose_ate_rmse": 0.0248960242327084,
+              "pose_auc_1": 75.83333333333333,
+              "pose_auc_5": 93.0,
+              "pose_auc_30": 98.69444444444444
+            }
+          },
+          "kstop": {
+            "torch": 6,
+            "cpp-cuda": 6,
+            "cpp-vulkan": 6
+          },
+          "error": {},
+          "stop_steps": {
+            "cpp-cuda": [
+              6
+            ],
+            "cpp-vulkan": [
+              6
+            ],
+            "torch": [
+              6
+            ]
+          }
+        }
+      ]
+    },
+    "24": {
+      "scenes": [
+        "DesertGasStation",
+        "OldScandinavia",
+        "PolarSciFi"
+      ],
+      "sets": 3,
+      "schedule": "memory-efficient",
+      "rows": [
+        {
+          "set": 0,
+          "scene": "DesertGasStation",
+          "instances": [
+            "images/00000502_0",
+            "images/00000337_0",
+            "images/00000212_1",
+            "images/00000135_1",
+            "images/00000047_1",
+            "images/00000270_1",
+            "images/00000198_0",
+            "images/00000543_1",
+            "images/00000251_0",
+            "images/00000070_1",
+            "images/00000159_0",
+            "images/00000270_0",
+            "images/00000271_1",
+            "images/00000310_0",
+            "images/00000128_1",
+            "images/00000412_1",
+            "images/00000400_0",
+            "images/00000488_1",
+            "images/00000096_0",
+            "images/00000259_1",
+            "images/00000535_0",
+            "images/00000096_1",
+            "images/00000445_1",
+            "images/00000153_0"
+          ],
+          "metrics": {
+            "torch": {
+              "pointmaps_abs_rel": 0.02788401208817959,
+              "pointmaps_inlier_thres_103": 0.9357268214225769,
+              "depth_abs_rel": 0.048387397080659866,
+              "depth_inlier_thres_103": 0.46871986985206604,
+              "ray_dirs_err_deg": 0.6412142018477122,
+              "pose_ate_rmse": 0.014970183309799615,
+              "pose_auc_1": 34.42028985507246,
+              "pose_auc_5": 75.0,
+              "pose_auc_30": 94.35990338164252
+            },
+            "cpp-cuda": {
+              "pointmaps_abs_rel": 0.03530608117580414,
+              "pointmaps_inlier_thres_103": 0.9144379496574402,
+              "depth_abs_rel": 0.05353596433997154,
+              "depth_inlier_thres_103": 0.42401209473609924,
+              "ray_dirs_err_deg": 0.6124388311679164,
+              "pose_ate_rmse": 0.01830541988322405,
+              "pose_auc_1": 30.434782608695656,
+              "pose_auc_5": 72.82608695652173,
+              "pose_auc_30": 94.11835748792271
+            },
+            "cpp-vulkan": {
+              "pointmaps_abs_rel": 0.0296565443277359,
+              "pointmaps_inlier_thres_103": 0.9350311160087585,
+              "depth_abs_rel": 0.04921988770365715,
+              "depth_inlier_thres_103": 0.4399665594100952,
+              "ray_dirs_err_deg": 0.6161037754888335,
+              "pose_ate_rmse": 0.016333639731151647,
+              "pose_auc_1": 30.79710144927536,
+              "pose_auc_5": 74.71014492753622,
+              "pose_auc_30": 94.48067632850243
+            }
+          },
+          "kstop": {
+            "torch": 32,
+            "cpp-cuda": 32,
+            "cpp-vulkan": 32
+          },
+          "error": {},
+          "stop_steps": {
+            "cpp-cuda": [
+              32
+            ],
+            "cpp-vulkan": [
+              32
+            ],
+            "torch": [
+              32
+            ]
+          }
+        },
+        {
+          "set": 1,
+          "scene": "OldScandinavia",
+          "instances": [
+            "images/00013605_0",
+            "images/00004627_0",
+            "images/00006720_1",
+            "images/00000198_0",
+            "images/00006004_1",
+            "images/00003844_1",
+            "images/00010253_0",
+            "images/00004236_0",
+            "images/00010766_1",
+            "images/00002394_1",
+            "images/00008700_1",
+            "images/00000364_1",
+            "images/00004037_1",
+            "images/00008114_1",
+            "images/00011035_0",
+            "images/00011424_1",
+            "images/00010358_0",
+            "images/00014785_1",
+            "images/00012638_0",
+            "images/00005147_1",
+            "images/00011424_0",
+            "images/00005282_1",
+            "images/00006422_0",
+            "images/00012039_0"
+          ],
+          "metrics": {
+            "torch": {
+              "pointmaps_abs_rel": 1.9627751111984253,
+              "pointmaps_inlier_thres_103": 0.03645342215895653,
+              "depth_abs_rel": 0.7471473813056946,
+              "depth_inlier_thres_103": 0.004013554658740759,
+              "ray_dirs_err_deg": 0.6474649291485548,
+              "pose_ate_rmse": 0.4860807957778462,
+              "pose_auc_1": 5.072463768115942,
+              "pose_auc_5": 23.333333333333332,
+              "pose_auc_30": 38.562801932367144
+            },
+            "cpp-cuda": {
+              "pointmaps_abs_rel": 0.8584726452827454,
+              "pointmaps_inlier_thres_103": 0.01960478164255619,
+              "depth_abs_rel": 0.1976882964372635,
+              "depth_inlier_thres_103": 0.1500992327928543,
+              "ray_dirs_err_deg": 0.6283783596009016,
+              "pose_ate_rmse": 0.23235084335031622,
+              "pose_auc_1": 6.159420289855073,
+              "pose_auc_5": 24.71014492753623,
+              "pose_auc_30": 43.94927536231885
+            },
+            "cpp-vulkan": {
+              "pointmaps_abs_rel": 0.481041818857193,
+              "pointmaps_inlier_thres_103": 0.02453620731830597,
+              "depth_abs_rel": 0.3629462718963623,
+              "depth_inlier_thres_103": 0.014088432304561138,
+              "ray_dirs_err_deg": 0.595335075010856,
+              "pose_ate_rmse": 0.2576629352902236,
+              "pose_auc_1": 6.159420289855073,
+              "pose_auc_5": 23.91304347826087,
+              "pose_auc_30": 43.5144927536232
+            }
+          },
+          "kstop": {
+            "torch": 32,
+            "cpp-cuda": 32,
+            "cpp-vulkan": 32
+          },
+          "error": {},
+          "stop_steps": {
+            "cpp-cuda": [
+              32
+            ],
+            "cpp-vulkan": [
+              32
+            ],
+            "torch": [
+              32
+            ]
+          }
+        },
+        {
+          "set": 2,
+          "scene": "PolarSciFi",
+          "instances": [
+            "images/00000404_0",
+            "images/00000231_1",
+            "images/00000092_0",
+            "images/00000004_0",
+            "images/00000411_0",
+            "images/00000307_1",
+            "images/00000432_1",
+            "images/00000482_1",
+            "images/00000308_0",
+            "images/00000492_0",
+            "images/00000341_1",
+            "images/00000290_1",
+            "images/00000233_1",
+            "images/00000529_0",
+            "images/00000450_0",
+            "images/00000244_0",
+            "images/00000014_0",
+            "images/00000114_0",
+            "images/00000545_0",
+            "images/00000439_1",
+            "images/00000189_1",
+            "images/00000386_1",
+            "images/00000411_1",
+            "images/00000423_0"
+          ],
+          "metrics": {
+            "torch": {
+              "pointmaps_abs_rel": 0.06419846415519714,
+              "pointmaps_inlier_thres_103": 0.1561916023492813,
+              "depth_abs_rel": 0.053275078535079956,
+              "depth_inlier_thres_103": 0.29423651099205017,
+              "ray_dirs_err_deg": 0.25586362897108,
+              "pose_ate_rmse": 0.02486863309229213,
+              "pose_auc_1": 80.43478260869566,
+              "pose_auc_5": 94.71014492753623,
+              "pose_auc_30": 99.09420289855073
+            },
+            "cpp-cuda": {
+              "pointmaps_abs_rel": 0.06244713440537453,
+              "pointmaps_inlier_thres_103": 0.16833575069904327,
+              "depth_abs_rel": 0.05367894843220711,
+              "depth_inlier_thres_103": 0.29678985476493835,
+              "ray_dirs_err_deg": 0.26780887227505445,
+              "pose_ate_rmse": 0.02494590440456192,
+              "pose_auc_1": 82.2463768115942,
+              "pose_auc_5": 95.07246376811594,
+              "pose_auc_30": 99.1304347826087
+            },
+            "cpp-vulkan": {
+              "pointmaps_abs_rel": 0.05954618379473686,
+              "pointmaps_inlier_thres_103": 0.16401566565036774,
+              "depth_abs_rel": 0.053542282432317734,
+              "depth_inlier_thres_103": 0.2959270775318146,
+              "ray_dirs_err_deg": 0.26701663061976433,
+              "pose_ate_rmse": 0.02454342243972973,
+              "pose_auc_1": 84.42028985507247,
+              "pose_auc_5": 95.65217391304348,
+              "pose_auc_30": 99.23913043478262
+            }
+          },
+          "kstop": {
+            "torch": 8,
+            "cpp-cuda": 8,
+            "cpp-vulkan": 8
+          },
+          "error": {},
+          "stop_steps": {
+            "cpp-cuda": [
+              8
+            ],
+            "cpp-vulkan": [
+              8
+            ],
+            "torch": [
+              8
+            ]
+          }
+        }
+      ]
+    },
+    "32": {
+      "scenes": [
+        "DesertGasStation",
+        "OldScandinavia",
+        "PolarSciFi"
+      ],
+      "sets": 3,
+      "schedule": "memory-efficient",
+      "rows": [
+        {
+          "set": 0,
+          "scene": "DesertGasStation",
+          "instances": [
+            "images/00000502_0",
+            "images/00000337_0",
+            "images/00000212_1",
+            "images/00000135_1",
+            "images/00000047_1",
+            "images/00000270_1",
+            "images/00000198_0",
+            "images/00000543_1",
+            "images/00000251_0",
+            "images/00000070_1",
+            "images/00000159_0",
+            "images/00000270_0",
+            "images/00000271_1",
+            "images/00000310_0",
+            "images/00000128_1",
+            "images/00000412_1",
+            "images/00000400_0",
+            "images/00000488_1",
+            "images/00000096_0",
+            "images/00000259_1",
+            "images/00000535_0",
+            "images/00000096_1",
+            "images/00000445_1",
+            "images/00000153_0",
+            "images/00000467_1",
+            "images/00000478_1",
+            "images/00000412_0",
+            "images/00000455_1",
+            "images/00000414_0",
+            "images/00000440_0",
+            "images/00000108_0",
+            "images/00000066_1"
+          ],
+          "metrics": {
+            "torch": {
+              "pointmaps_abs_rel": 0.033716194331645966,
+              "pointmaps_inlier_thres_103": 0.8769134283065796,
+              "depth_abs_rel": 0.05628271400928497,
+              "depth_inlier_thres_103": 0.21948599815368652,
+              "ray_dirs_err_deg": 0.48280614148825407,
+              "pose_ate_rmse": 0.015487018317856203,
+              "pose_auc_1": 56.85483870967742,
+              "pose_auc_5": 83.3467741935484,
+              "pose_auc_30": 96.57258064516132
+            },
+            "cpp-cuda": {
+              "pointmaps_abs_rel": 0.031289130449295044,
+              "pointmaps_inlier_thres_103": 0.8901351690292358,
+              "depth_abs_rel": 0.05209464579820633,
+              "depth_inlier_thres_103": 0.262512743473053,
+              "ray_dirs_err_deg": 0.4362759995274246,
+              "pose_ate_rmse": 0.014494760745356326,
+              "pose_auc_1": 59.67741935483871,
+              "pose_auc_5": 85.64516129032258,
+              "pose_auc_30": 97.15053763440865
+            },
+            "cpp-vulkan": {
+              "pointmaps_abs_rel": 0.03210141509771347,
+              "pointmaps_inlier_thres_103": 0.8849727511405945,
+              "depth_abs_rel": 0.05230354517698288,
+              "depth_inlier_thres_103": 0.2543107271194458,
+              "ray_dirs_err_deg": 0.4592574581038207,
+              "pose_ate_rmse": 0.013797817734003794,
+              "pose_auc_1": 55.24193548387096,
+              "pose_auc_5": 83.50806451612902,
+              "pose_auc_30": 96.72043010752691
+            }
+          },
+          "kstop": {
+            "torch": 32,
+            "cpp-cuda": 32,
+            "cpp-vulkan": 32
+          },
+          "error": {},
+          "stop_steps": {
+            "cpp-cuda": [
+              32
+            ],
+            "cpp-vulkan": [
+              32
+            ],
+            "torch": [
+              32
+            ]
+          }
+        },
+        {
+          "set": 1,
+          "scene": "OldScandinavia",
+          "instances": [
+            "images/00013605_0",
+            "images/00004627_0",
+            "images/00006720_1",
+            "images/00000198_0",
+            "images/00006004_1",
+            "images/00003844_1",
+            "images/00010253_0",
+            "images/00004236_0",
+            "images/00010766_1",
+            "images/00002394_1",
+            "images/00008700_1",
+            "images/00000364_1",
+            "images/00004037_1",
+            "images/00008114_1",
+            "images/00011035_0",
+            "images/00011424_1",
+            "images/00010358_0",
+            "images/00014785_1",
+            "images/00012638_0",
+            "images/00005147_1",
+            "images/00011424_0",
+            "images/00005282_1",
+            "images/00006422_0",
+            "images/00012039_0",
+            "images/00010712_0",
+            "images/00012932_1",
+            "images/00006618_0",
+            "images/00009834_1",
+            "images/00015113_0",
+            "images/00011716_1",
+            "images/00014427_1",
+            "images/00013181_1"
+          ],
+          "metrics": {
+            "torch": {
+              "pointmaps_abs_rel": 1.6053708791732788,
+              "pointmaps_inlier_thres_103": 0.029471920803189278,
+              "depth_abs_rel": 0.6889843344688416,
+              "depth_inlier_thres_103": 0.0034417863935232162,
+              "ray_dirs_err_deg": 0.5740237880963832,
+              "pose_ate_rmse": 0.3889464057714005,
+              "pose_auc_1": 12.5,
+              "pose_auc_5": 29.838709677419352,
+              "pose_auc_30": 49.24059139784947
+            },
+            "cpp-cuda": {
+              "pointmaps_abs_rel": 1.5124759674072266,
+              "pointmaps_inlier_thres_103": 0.057725612074136734,
+              "depth_abs_rel": 0.7048453688621521,
+              "depth_inlier_thres_103": 0.0035236519761383533,
+              "ray_dirs_err_deg": 0.5244625406339765,
+              "pose_ate_rmse": 0.3981326442255667,
+              "pose_auc_1": 12.701612903225806,
+              "pose_auc_5": 30.483870967741932,
+              "pose_auc_30": 44.522849462365585
+            },
+            "cpp-vulkan": {
+              "pointmaps_abs_rel": 1.6920710802078247,
+              "pointmaps_inlier_thres_103": 0.05655830353498459,
+              "depth_abs_rel": 0.6370759010314941,
+              "depth_inlier_thres_103": 0.003654774744063616,
+              "ray_dirs_err_deg": 0.6150315792765468,
+              "pose_ate_rmse": 0.4085252155681528,
+              "pose_auc_1": 9.07258064516129,
+              "pose_auc_5": 30.161290322580648,
+              "pose_auc_30": 42.86290322580645
+            }
+          },
+          "kstop": {
+            "torch": 32,
+            "cpp-cuda": 32,
+            "cpp-vulkan": 32
+          },
+          "error": {},
+          "stop_steps": {
+            "cpp-cuda": [
+              32
+            ],
+            "cpp-vulkan": [
+              32
+            ],
+            "torch": [
+              32
+            ]
+          }
+        },
+        {
+          "set": 2,
+          "scene": "PolarSciFi",
+          "instances": [
+            "images/00000404_0",
+            "images/00000231_1",
+            "images/00000092_0",
+            "images/00000004_0",
+            "images/00000411_0",
+            "images/00000307_1",
+            "images/00000432_1",
+            "images/00000482_1",
+            "images/00000308_0",
+            "images/00000492_0",
+            "images/00000341_1",
+            "images/00000290_1",
+            "images/00000233_1",
+            "images/00000529_0",
+            "images/00000450_0",
+            "images/00000244_0",
+            "images/00000014_0",
+            "images/00000114_0",
+            "images/00000545_0",
+            "images/00000439_1",
+            "images/00000189_1",
+            "images/00000386_1",
+            "images/00000411_1",
+            "images/00000423_0",
+            "images/00000216_0",
+            "images/00000516_1",
+            "images/00000218_1",
+            "images/00000397_0",
+            "images/00000018_1",
+            "images/00000303_1",
+            "images/00000048_1",
+            "images/00000025_0"
+          ],
+          "metrics": {
+            "torch": {
+              "pointmaps_abs_rel": 0.05588669329881668,
+              "pointmaps_inlier_thres_103": 0.16639429330825806,
+              "depth_abs_rel": 0.04635448008775711,
+              "depth_inlier_thres_103": 0.3577534258365631,
+              "ray_dirs_err_deg": 0.19849586812779307,
+              "pose_ate_rmse": 0.018551596919693082,
+              "pose_auc_1": 87.29838709677419,
+              "pose_auc_5": 96.81451612903224,
+              "pose_auc_30": 99.46908602150538
+            },
+            "cpp-cuda": {
+              "pointmaps_abs_rel": 0.05419136583805084,
+              "pointmaps_inlier_thres_103": 0.17020100355148315,
+              "depth_abs_rel": 0.04492764547467232,
+              "depth_inlier_thres_103": 0.3870772123336792,
+              "ray_dirs_err_deg": 0.1956838220357895,
+              "pose_ate_rmse": 0.018192721614066158,
+              "pose_auc_1": 91.53225806451613,
+              "pose_auc_5": 97.62096774193549,
+              "pose_auc_30": 99.59677419354838
+            },
+            "cpp-vulkan": {
+              "pointmaps_abs_rel": 0.05399755388498306,
+              "pointmaps_inlier_thres_103": 0.17113304138183594,
+              "depth_abs_rel": 0.04608764871954918,
+              "depth_inlier_thres_103": 0.36434346437454224,
+              "ray_dirs_err_deg": 0.2054715701378882,
+              "pose_ate_rmse": 0.018657397213136123,
+              "pose_auc_1": 88.50806451612904,
+              "pose_auc_5": 96.81451612903226,
+              "pose_auc_30": 99.45564516129033
+            }
+          },
+          "kstop": {
+            "torch": 7,
+            "cpp-cuda": 7,
+            "cpp-vulkan": 7
+          },
+          "error": {},
+          "stop_steps": {
+            "cpp-cuda": [
+              7
+            ],
+            "cpp-vulkan": [
+              7
+            ],
+            "torch": [
+              7
+            ]
+          }
+        }
+      ]
+    }
+  }
+}

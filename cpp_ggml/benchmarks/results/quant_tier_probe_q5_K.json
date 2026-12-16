@@ -1,0 +1,73 @@
+{
+  "geometry": {
+    "S": 2,
+    "H": 336,
+    "W": 512
+  },
+  "tier": "q5_K",
+  "gguf": "models/gguf/loopmap-q5_K.gguf",
+  "stopping": null,
+  "torch_f32": {
+    "tag": "torch f32 (the gate reference)",
+    "stop_steps": [
+      11
+    ],
+    "executed_steps": 11,
+    "signals": [
+      1.1521716117858887,
+      0.6346279382705688,
+      0.44901934266090393,
+      0.4022914171218872,
+      0.5482457280158997,
+      0.7145304679870605,
+      0.6638369560241699,
+      0.4511398673057556,
+      0.2728246748447418,
+      0.17948396503925323
+    ]
+  },
+  "torch_with_q5_K_weights": {
+    "tag": "torch + the q5_K weights the C++ tier uses",
+    "stop_steps": [
+      13
+    ],
+    "executed_steps": 13,
+    "signals": [
+      1.1367849111557007,
+      0.6404092311859131,
+      0.36074671149253845,
+      0.2515682876110077,
+      0.2779363691806793,
+      0.3585563600063324,
+      0.4692420959472656,
+      0.5618170499801636,
+      0.515690267086029,
+      0.36334162950515747,
+      0.2388184368610382,
+      0.15489165484905243
+    ]
+  },
+  "k_stop_equal": false,
+  "note": "if torch itself flips K_stop once it is given the q5_K weights, the gate FAIL is the tier's own rounding error and not a C++ defect",
+  "cpp_cell": {
+    "meta": "/tmp/lm/q5k/cuda.meta.json",
+    "stop_step": 13,
+    "executed_steps": 13,
+    "signals": [
+      1.13721216,
+      0.641394138,
+      0.372337639,
+      0.257764876,
+      0.276651978,
+      0.356971353,
+      0.460618943,
+      0.557036519,
+      0.525999784,
+      0.38478297,
+      0.242068648,
+      0.158840284
+    ]
+  },
+  "cpp_vs_torch_q5_K_signal_max_rel": 0.059011516307789835,
+  "cpp_vs_torch_q5_K_k_stop_equal": true
+}

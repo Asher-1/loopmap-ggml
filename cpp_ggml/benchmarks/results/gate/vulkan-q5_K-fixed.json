@@ -1,0 +1,79 @@
+{
+  "cell": "vulkan-q5_K-fixed",
+  "tier": "q5_K",
+  "tolerances": {
+    "pose_enc": 2.0,
+    "c2w": 3.0,
+    "intrinsics": 0.1,
+    "depth": 0.25,
+    "points": 7.0,
+    "signal": 1.7
+  },
+  "rows": [
+    {
+      "metric": "meta.stop_step",
+      "max_rel": "4",
+      "detail": "4",
+      "tol": "exact",
+      "ok": true
+    },
+    {
+      "metric": "meta.stopped",
+      "max_rel": "False",
+      "detail": "False",
+      "tol": "exact",
+      "ok": true
+    },
+    {
+      "metric": "meta.executed_steps",
+      "max_rel": "4",
+      "detail": "4",
+      "tol": "exact",
+      "ok": true
+    },
+    {
+      "metric": "signals",
+      "max_rel": "1.967e-01",
+      "detail": "mean 8.256e-02",
+      "tol": "<=1.7e+00",
+      "ok": true
+    },
+    {
+      "metric": "pass4.pose_enc",
+      "max_rel": "6.605e-01",
+      "detail": "mean 1.271e-01",
+      "tol": "<=2.0e+00",
+      "ok": true
+    },
+    {
+      "metric": "pass4.c2w",
+      "max_rel": "4.786e-01",
+      "detail": "mean 3.491e-02",
+      "tol": "<=3.0e+00",
+      "ok": true
+    },
+    {
+      "metric": "pass4.intrinsics",
+      "max_rel": "1.279e-02",
+      "detail": "mean 1.992e-03",
+      "tol": "<=1.0e-01",
+      "ok": true
+    },
+    {
+      "metric": "pass4.depth",
+      "max_rel": "2.710e-02",
+      "detail": "mean 1.871e-02",
+      "tol": "<=2.5e-01",
+      "ok": true
+    },
+    {
+      "metric": "pass4.points",
+      "max_rel": "1.321e+00",
+      "detail": "mean 3.003e-02",
+      "tol": "<=7.0e+00",
+      "ok": true
+    }
+  ],
+  "failures": [],
+  "pass": true
+}

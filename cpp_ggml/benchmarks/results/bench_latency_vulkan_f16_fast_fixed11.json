@@ -1,0 +1,59 @@
+{
+  "geometry": {
+    "S": 2,
+    "H": 336,
+    "W": 512
+  },
+  "device": "vulkan",
+  "torch_device": "cuda",
+  "gguf": "models/gguf/loopmap-f16.gguf",
+  "repeats": 5,
+  "warmup": 2,
+  "rounds": 3,
+  "cpp_f32_accuracy": false,
+  "torch_autocast": "bf16 (official)",
+  "torch_tf32": {
+    "matmul": true,
+    "cudnn": true
+  },
+  "torch_tier_gguf": null,
+  "executed_steps": [
+    11,
+    11,
+    11
+  ],
+  "torch_executed_steps": [
+    11,
+    11,
+    11
+  ],
+  "cpp_ms": {
+    "best": 291.0138,
+    "rounds": [
+      293.8952,
+      291.0138,
+      292.2893
+    ]
+  },
+  "torch_ms": {
+    "best": 309.2021789550781,
+    "rounds": [
+      309.26641845703125,
+      309.3049621582031,
+      309.2021789550781
+    ]
+  },
+  "speedup_vs_torch": 1.0625000565439788,
+  "clocks": {
+    "locked": false,
+    "detail": "The current user does not have permission to change clocks for GPU 00000000:01:00.0.\nTerminating early due to previous errors."
+  },
+  "sm_clock_samples_mhz": [
+    2715,
+    2730,
+    2715,
+    2715,
+    2715,
+    2730
+  ]
+}

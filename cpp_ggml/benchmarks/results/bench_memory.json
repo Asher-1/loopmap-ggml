@@ -1,0 +1,202 @@
+[
+  {
+    "status": "ok",
+    "ms": 1403.7162,
+    "peak_mib": 14989,
+    "steps": 2,
+    "arm": "cpp-plain",
+    "S": 8
+  },
+  {
+    "status": "ok",
+    "ms": 781.3256,
+    "peak_mib": 13150,
+    "steps": 2,
+    "arm": "cpp-plain-fast",
+    "S": 8
+  },
+  {
+    "status": "ok",
+    "ms": 938.3803,
+    "peak_mib": 12624,
+    "steps": 2,
+    "arm": "cpp-me",
+    "S": 8
+  },
+  {
+    "status": "ok",
+    "ms": 988.4277,
+    "peak_mib": 12624,
+    "steps": 2,
+    "arm": "cpp-me-offload",
+    "S": 8
+  },
+  {
+    "status": "ok",
+    "ms": 480.12976674363017,
+    "peak_mib": 6932,
+    "torch_max_alloc_mib": 5286.65869140625,
+    "detail": "",
+    "arm": "torch-plain",
+    "S": 8
+  },
+  {
+    "status": "ok",
+    "ms": 288.1519119255245,
+    "peak_mib": 7634,
+    "torch_max_alloc_mib": 5308.65869140625,
+    "detail": "",
+    "arm": "torch-me",
+    "S": 8
+  },
+  {
+    "status": "OOM",
+    "ms": null,
+    "peak_mib": 12478,
+    "detail": "aph built: 2532 nodes ggml_backend_cuda_buffer_type_alloc_buffer: allocating 30617.44 MiB on device 0: cudaMalloc failed: out of memory ggml_gallocr_reserve_n_impl: failed to allocate CUDA0 buffer of size 32104710144 [loopmap:ERROR] refine graph allocation failed [loopmap:ERROR] builder init failed ",
+    "arm": "cpp-plain",
+    "S": 32
+  },
+  {
+    "status": "ok",
+    "ms": 3858.1879,
+    "peak_mib": 19330,
+    "steps": 2,
+    "arm": "cpp-plain-fast",
+    "S": 32
+  },
+  {
+    "status": "ok",
+    "ms": 4599.7016,
+    "peak_mib": 17263,
+    "steps": 2,
+    "arm": "cpp-me",
+    "S": 32
+  },
+  {
+    "status": "ok",
+    "ms": 4808.3605,
+    "peak_mib": 17262,
+    "steps": 2,
+    "arm": "cpp-me-offload",
+    "S": 32
+  },
+  {
+    "status": "ok",
+    "ms": 1552.5105483829975,
+    "peak_mib": 9334,
+    "torch_max_alloc_mib": 6204.9228515625,
+    "detail": "",
+    "arm": "torch-plain",
+    "S": 32
+  },
+  {
+    "status": "ok",
+    "ms": 1668.0614757351577,
+    "peak_mib": 9682,
+    "torch_max_alloc_mib": 6555.7978515625,
+    "detail": "",
+    "arm": "torch-me",
+    "S": 32
+  },
+  {
+    "status": "OOM",
+    "ms": null,
+    "peak_mib": 12121,
+    "detail": "h built: 2532 nodes ggml_backend_cuda_buffer_type_alloc_buffer: allocating 120575.00 MiB on device 0: cudaMalloc failed: out of memory ggml_gallocr_reserve_n_impl: failed to allocate CUDA0 buffer of size 126432051200 [loopmap:ERROR] refine graph allocation failed [loopmap:ERROR] builder init failed ",
+    "arm": "cpp-plain",
+    "S": 64
+  },
+  {
+    "status": "OOM",
+    "ms": null,
+    "peak_mib": 12120,
+    "detail": "graph built: 3851 nodes ggml_backend_cuda_buffer_type_alloc_buffer: allocating 8736.00 MiB on device 0: cudaMalloc failed: out of memory ggml_gallocr_reserve_n_impl: failed to allocate CUDA0 buffer of size 9160364544 [loopmap:ERROR] decode graph allocation failed [loopmap:ERROR] builder init failed ",
+    "arm": "cpp-plain-fast",
+    "S": 64
+  },
+  {
+    "status": "ok",
+    "ms": 11175.3701,
+    "peak_mib": 23205,
+    "steps": 2,
+    "arm": "cpp-me",
+    "S": 64
+  },
+  {
+    "status": "ok",
+    "ms": 11632.562,
+    "peak_mib": 23202,
+    "steps": 2,
+    "arm": "cpp-me-offload",
+    "S": 64
+  },
+  {
+    "status": "ok",
+    "ms": 4050.1061528921127,
+    "peak_mib": 12247,
+    "torch_max_alloc_mib": 8026.1103515625,
+    "detail": "",
+    "arm": "torch-plain",
+    "S": 64
+  },
+  {
+    "status": "ok",
+    "ms": 4282.240661792457,
+    "peak_mib": 12939,
+    "torch_max_alloc_mib": 8727.8603515625,
+    "detail": "",
+    "arm": "torch-me",
+    "S": 64
+  },
+  {
+    "status": "OOM",
+    "ms": null,
+    "peak_mib": 14081,
+    "detail": "staged, building graphs ggml_backend_cuda_buffer_type_alloc_buffer: allocating 8800.24 MiB on device 0: cudaMalloc failed: out of memory ggml_gallocr_reserve_n_impl: failed to allocate CUDA0 buffer of size 9227719168 [loopmap:ERROR] encode graph allocation failed [loopmap:ERROR] builder init failed ",
+    "arm": "cpp-plain",
+    "S": 200
+  },
+  {
+    "status": "OOM",
+    "ms": null,
+    "peak_mib": 14081,
+    "detail": "staged, building graphs ggml_backend_cuda_buffer_type_alloc_buffer: allocating 5849.93 MiB on device 0: cudaMalloc failed: out of memory ggml_gallocr_reserve_n_impl: failed to allocate CUDA0 buffer of size 6134099968 [loopmap:ERROR] encode graph allocation failed [loopmap:ERROR] builder init failed ",
+    "arm": "cpp-plain-fast",
+    "S": 200
+  },
+  {
+    "status": "OOM",
+    "ms": null,
+    "peak_mib": 14081,
+    "detail": "fload=device ggml_backend_cuda_buffer_type_alloc_buffer: allocating 12967.50 MiB on device 0: cudaMalloc failed: out of memory ggml_gallocr_reserve_n_impl: failed to allocate CUDA0 buffer of size 13597409280 [loopmap:ERROR] memory-efficient gallocr reserve failed [loopmap:ERROR] builder init failed ",
+    "arm": "cpp-me",
+    "S": 200
+  },
+  {
+    "status": "OOM",
+    "ms": null,
+    "peak_mib": 14081,
+    "detail": "offload=host ggml_backend_cuda_buffer_type_alloc_buffer: allocating 12967.50 MiB on device 0: cudaMalloc failed: out of memory ggml_gallocr_reserve_n_impl: failed to allocate CUDA0 buffer of size 13597409280 [loopmap:ERROR] memory-efficient gallocr reserve failed [loopmap:ERROR] builder init failed ",
+    "arm": "cpp-me-offload",
+    "S": 200
+  },
+  {
+    "status": "ok",
+    "ms": 24986.169749870896,
+    "peak_mib": 23610,
+    "torch_max_alloc_mib": 15773.6572265625,
+    "detail": "",
+    "arm": "torch-plain",
+    "S": 200
+  },
+  {
+    "status": "ok",
+    "ms": 25633.395625278354,
+    "peak_mib": 18858,
+    "torch_max_alloc_mib": 13767.7275390625,
+    "detail": "",
+    "arm": "torch-me",
+    "S": 200
+  }
+]

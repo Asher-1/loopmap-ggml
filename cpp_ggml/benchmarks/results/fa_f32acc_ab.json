@@ -1,0 +1,108 @@
+{
+  "timestamp_utc": "2026-12-16T11:39:49+00:00",
+  "finished_utc": "2026-12-16T11:41:36+00:00",
+  "argv": [
+    "cpp_ggml/scripts/bench_fa_f32acc_ab.py",
+    "--device",
+    "cuda",
+    "--rounds",
+    "3",
+    "--out",
+    "cpp_ggml/benchmarks/results/fa_f32acc_ab.json"
+  ],
+  "device": "cuda",
+  "profile": "fast (--no-f32-accuracy)",
+  "control_env": "LOOPMAP_NO_CUDA_ME_FA_F32ACC",
+  "control_arm_on_state": "unset",
+  "control_arm_off_state": "=1",
+  "geometry": {
+    "S": 128,
+    "H": 336,
+    "W": 512
+  },
+  "passes": 1,
+  "memory_efficient": {
+    "chunk_tokens": 8192,
+    "host_offload_above_patches": 65536
+  },
+  "frames": {
+    "origin": "synthetic numpy default_rng(20261216) f32 [0,1)",
+    "path": null,
+    "sha256": null
+  },
+  "binary": {
+    "path": "/home/asher/develop/code/dl/loopmap-ggml/cpp_ggml/build-cuda/bin/loopmap-cli",
+    "sha256": "d29bef95d7c76fdfc1a596420c8e17ac2ebe072e59decc1da39a9c20f4258a88"
+  },
+  "model": {
+    "path": "/home/asher/develop/code/dl/loopmap-ggml/cpp_ggml/models/gguf/loopmap-f16.gguf",
+    "sha256": "952a30a1f5ad288e00292707ffc5d018c8f18eb37539b7ecb89ba9b5f5aab3d7"
+  },
+  "repo_git": {
+    "head": "b64d4a073432a42e86affbedd3b94d18db31d153",
+    "dirty": true
+  },
+  "ggml_git": {
+    "head": "4b326040f9303c302abf1ab9703261be2286b167",
+    "dirty": true
+  },
+  "env_overrides": {},
+  "rounds": [
+    {
+      "round": 0,
+      "arms": {
+        "on": {
+          "inference_total_ms": 13296.7557,
+          "wall_ms": 17832.25536113605
+        },
+        "off": {
+          "inference_total_ms": 12941.6319,
+          "wall_ms": 17496.37589370832
+        }
+      }
+    },
+    {
+      "round": 1,
+      "arms": {
+        "off": {
+          "inference_total_ms": 12944.1106,
+          "wall_ms": 17529.345429036766
+        },
+        "on": {
+          "inference_total_ms": 13344.1107,
+          "wall_ms": 17896.676749922335
+        }
+      }
+    },
+    {
+      "round": 2,
+      "arms": {
+        "on": {
+          "inference_total_ms": 13351.4847,
+          "wall_ms": 17915.016941260546
+        },
+        "off": {
+          "inference_total_ms": 12914.4864,
+          "wall_ms": 17489.91480981931
+        }
+      }
+    }
+  ],
+  "summary": {
+    "on_ms": {
+      "min": 13296.7557,
+      "median": 13344.1107,
+      "mean": 13330.7837
+    },
+    "off_ms": {
+      "min": 12914.4864,
+      "median": 12941.6319,
+      "mean": 12933.409633333333
+    },
+    "overhead_percent_min": 2.960003891443952,
+    "overhead_percent_median": 3.1099540081958255,
+    "slowdown_x_min": 1.0296000389144395,
+    "on_faster_rounds": 0,
+    "rounds": 3
+  }
+}

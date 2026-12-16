@@ -1,0 +1,33 @@
+{
+  "final": {
+    "cpp": {
+      "pose_auc_1": 92.31470814132106,
+      "pose_auc_5": 97.6776113671275,
+      "pose_auc_30": 99.56133192524322,
+      "pose_ate_rmse": 0.002253693427115839,
+      "ray_dirs_err_deg": 0.13358002429872395,
+      "depth_abs_rel": 0.009535938215863314,
+      "depth_inlier_thres_103": 0.97271966224625,
+      "pointmaps_abs_rel": 0.010629479562686313,
+      "pointmaps_inlier_thres_103": 0.9753274321556091
+    }
+  },
+  "meta": {
+    "views": {
+      "32": {
+        "scenes": [
+          "courtyard",
+          "delivery_area",
+          "electro",
+          "facade",
+          "playground",
+          "terrains"
+        ],
+        "sets": 84,
+        "failures": {
+          "cpp": 0
+        }
+      }
+    }
+  }
+}
