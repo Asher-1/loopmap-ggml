@@ -54,12 +54,17 @@ import tempfile
 import time
 from contextlib import ExitStack
 from pathlib import Path
+from typing import NamedTuple
 
 import numpy as np
 import torch
 from PIL import Image, ImageOps
 
-from loopmap.cli._arguments import positive_int, validate_num_gpus
+from loopmap.cli._arguments import (
+    add_schedule_arguments,
+    positive_int,
+    validate_num_gpus,
+)
 from loopmap.inference import LoopMapper, inference_size_hw, load_images
 from loopmap.models.adaptive_stopping import LATENT_TOKEN_RMSE_DEFAULT_CUTOFF
 from loopmap.models.memory_efficient_inference import MemoryEfficientInference
@@ -82,13 +87,31 @@ IMAGE_SUFFIXES = {".jpg", ".jpeg", ".png", ".bmp", ".webp", ".tif", ".tiff"}
 PATCH_SIZE = 16
 
 
+class _FrameSource(NamedTuple):
+    frame_paths: list[Path]
+    num_frames: int
+    stream_hz: float | None
+    size_hw: tuple[int, int]
+    frame_names: list[str]
+    timestamps: np.ndarray
+    timestamp_source: str
+
+
+class _KeyframeSelection(NamedTuple):
+    height: int
+    width: int
+    patches_per_frame: int
+    stride: int
+    positions: np.ndarray
+
+
 def parse_steps(text: str | None) -> list[int] | None:
     if text is None or not text.strip():
         return None
     return [int(value) for value in text.replace(" ", "").split(",") if value]
 
 
-def main() -> None:
+def _parse_args() -> tuple[argparse.ArgumentParser, argparse.Namespace]:
     parser = argparse.ArgumentParser(
         description=__doc__,
         formatter_class=argparse.RawDescriptionHelpFormatter,
@@ -170,17 +193,12 @@ def main() -> None:
         default=1,
         help="stopping rule: consecutive passes below the cutoff",
     )
-    loop.add_argument(
-        "--memory-efficient",
-        action="store_true",
-        help="run the loop in LoopMap's chunked schedule (same results, "
-        "less GPU memory)",
-    )
+    add_schedule_arguments(loop)
     loop.add_argument(
         "--chunk-tokens",
         type=int,
-        default=65536,
-        help="tokens per chunk with --memory-efficient",
+        default=None,
+        help="override tokens per chunk for memory-efficient inference",
     )
     parser.add_argument(
         "--long-side",
@@ -215,8 +233,12 @@ def main() -> None:
         help="sequence-parallel CUDA GPUs on this host (default: 1)",
     )
     args = parser.parse_args()
+    return parser, args
 
-    output = Path(args.output)
+
+def _validate_output_path(
+    parser: argparse.ArgumentParser, output: Path
+) -> None:
     if output.exists() or output.is_symlink():
         parser.error(f"output already exists: {output}; use a new directory")
     for parent in output.parents:
@@ -224,6 +246,56 @@ def main() -> None:
             parser.error(f"output parent is a broken symlink: {parent}")
         if parent.exists() and not parent.is_dir():
             parser.error(f"output parent is not a directory: {parent}")
+
+
+def _resolve_memory_option(
+    args: argparse.Namespace, device: torch.device
+) -> MemoryEfficientInference | str | dict[str, object]:
+    from loopmap.cli._arguments import resolve_cli_memory_option
+
+    memory_option = resolve_cli_memory_option(args)
+    if args.chunk_tokens is None:
+        return memory_option
+    if args.memory_efficient == "off":
+        raise ValueError(
+            "--chunk-tokens cannot be combined with --memory-efficient off"
+        )
+    from dataclasses import replace as dc_replace
+
+    from loopmap.models.accelerated import AcceleratedInference
+    from loopmap.models.memory_efficient_inference import (
+        resolve_memory_efficient,
+    )
+
+    acc_hint = (
+        AcceleratedInference.from_preset(
+            "low_vram" if args.accelerate == "low_vram" else "balanced"
+        )
+        if (device.type == "cuda" and args.accelerate != "off")
+        else None
+    )
+    base_mem = resolve_memory_efficient(
+        memory_option,
+        device=device,
+        accelerated=acc_hint,
+        sequence_parallel=args.num_gpus > 1,
+    )
+    return dc_replace(
+        base_mem
+        or MemoryEfficientInference(
+            quantize_weights=not getattr(args, "no_quantize_weights", False)
+        ),
+        chunk_tokens=args.chunk_tokens,
+    )
+
+
+def _preflight_options(
+    parser: argparse.ArgumentParser, args: argparse.Namespace
+) -> tuple[
+    list[int] | None,
+    torch.device,
+    MemoryEfficientInference | str | dict[str, object],
+]:
     if args.fps is not None and (not math.isfinite(args.fps) or args.fps <= 0):
         parser.error("--fps must be finite and positive")
     if args.long_side < PATCH_SIZE or args.long_side % PATCH_SIZE:
@@ -241,13 +313,7 @@ def main() -> None:
             raise ValueError("--decode-steps must be within [1, --max-steps]")
         device = torch.device(args.device)
         validate_num_gpus(args.num_gpus, args.device)
-        memory_efficient_config = (
-            MemoryEfficientInference.from_mapping(
-                {"chunk_tokens": args.chunk_tokens}
-            )
-            if (args.memory_efficient or args.num_gpus > 1)
-            else None
-        )
+        memory_option = _resolve_memory_option(args, device)
     except (ValueError, RuntimeError) as error:
         parser.error(str(error))
     if not args.no_scene:
@@ -258,44 +324,68 @@ def main() -> None:
                 f"scene export needs trimesh ({error}); "
                 "install trimesh or use --no-scene"
             )
+    return decode_steps, device, memory_option
 
+
+def _inspect_source(args: argparse.Namespace) -> _FrameSource:
+    if args.images:
+        frame_paths = sorted(
+            path
+            for path in Path(args.images).iterdir()
+            if path.is_file() and path.suffix.lower() in IMAGE_SUFFIXES
+        )
+        if not frame_paths:
+            raise ValueError(f"no images in {args.images}")
+        num_frames, stream_hz = len(frame_paths), args.fps
+        with Image.open(frame_paths[0]) as first:
+            oriented = ImageOps.exif_transpose(first)
+            source_hw = (oriented.height, oriented.width)
+        frame_names = [path.name for path in frame_paths]
+        timestamps = frame_timestamps(num_frames, stream_hz)
+        timestamp_source = (
+            "image_fps" if stream_hz is not None else "frame_index"
+        )
+    else:
+        frame_paths = []
+        video = scan_video(Path(args.video))
+        num_frames, source_hw = video.num_frames, video.size_hw
+        if num_frames == 0:
+            raise ValueError(f"no frames in {args.video}")
+        timestamps, timestamp_source = video.timeline(fps_override=args.fps)
+        stream_hz = args.fps or video.fps
+        if (
+            stream_hz is None
+            and timestamp_source == "video_pts"
+            and num_frames > 1
+        ):
+            stream_hz = (num_frames - 1) / (timestamps[-1] - timestamps[0])
+        frame_names = [f"{position:06d}" for position in range(num_frames)]
+        if timestamp_source in {"video_fps", "frame_index"}:
+            print(
+                "warning: video presentation timestamps unavailable; "
+                f"using {timestamp_source}"
+            )
+    return _FrameSource(
+        frame_paths=frame_paths,
+        num_frames=num_frames,
+        stream_hz=stream_hz,
+        size_hw=source_hw,
+        frame_names=frame_names,
+        timestamps=timestamps,
+        timestamp_source=timestamp_source,
+    )
+
+
+def _prepare_keyframes(
+    parser: argparse.ArgumentParser, args: argparse.Namespace
+) -> tuple[_FrameSource, _KeyframeSelection]:
     try:
-        if args.images:
-            frame_paths = sorted(
-                path
-                for path in Path(args.images).iterdir()
-                if path.is_file() and path.suffix.lower() in IMAGE_SUFFIXES
-            )
-            if not frame_paths:
-                raise ValueError(f"no images in {args.images}")
-            num_frames, stream_hz = len(frame_paths), args.fps
-            with Image.open(frame_paths[0]) as first:
-                oriented = ImageOps.exif_transpose(first)
-                source_hw = (oriented.height, oriented.width)
-            frame_names = [path.name for path in frame_paths]
-            timestamps = frame_timestamps(num_frames, stream_hz)
-            timestamp_source = (
-                "image_fps" if stream_hz is not None else "frame_index"
-            )
-        else:
-            video = scan_video(Path(args.video))
-            num_frames, source_hw = video.num_frames, video.size_hw
-            if num_frames == 0:
-                raise ValueError(f"no frames in {args.video}")
-            timestamps, timestamp_source = video.timeline(fps_override=args.fps)
-            stream_hz = args.fps or video.fps
-            if (
-                stream_hz is None
-                and timestamp_source == "video_pts"
-                and num_frames > 1
-            ):
-                stream_hz = (num_frames - 1) / (timestamps[-1] - timestamps[0])
-            frame_names = [f"{position:06d}" for position in range(num_frames)]
-            if timestamp_source in {"video_fps", "frame_index"}:
-                print(
-                    "warning: video presentation timestamps unavailable; "
-                    f"using {timestamp_source}"
-                )
+        source = _inspect_source(args)
+        num_frames, stream_hz, source_hw = (
+            source.num_frames,
+            source.stream_hz,
+            source.size_hw,
+        )
         if min(source_hw) < 1:
             raise ValueError(f"invalid source size: {source_hw}")
 
@@ -343,11 +433,29 @@ def main() -> None:
         and stream_hz / stride > args.keyframe_hz + 1e-9
     ):
         print("warning: override exceeds nominal --keyframe-hz")
+    return source, _KeyframeSelection(
+        height=height,
+        width=width,
+        patches_per_frame=patches_per_frame,
+        stride=stride,
+        positions=keyframes,
+    )
 
+
+def _load_keyframe_images(
+    parser: argparse.ArgumentParser,
+    args: argparse.Namespace,
+    source: _FrameSource,
+    selection: _KeyframeSelection,
+) -> tuple[torch.Tensor, float]:
+    keyframes = selection.positions
+    height, width = selection.height, selection.width
     started = time.perf_counter()
     try:
         if args.images:
-            keyframe_paths = [frame_paths[position] for position in keyframes]
+            keyframe_paths = [
+                source.frame_paths[position] for position in keyframes
+            ]
             keyframe_images = load_images(
                 keyframe_paths,
                 long_side=args.long_side,
@@ -371,6 +479,19 @@ def main() -> None:
             "cannot guarantee the token budget"
         )
     load_seconds = time.perf_counter() - started
+    return keyframe_images, load_seconds
+
+
+def main() -> None:
+    parser, args = _parse_args()
+    output = Path(args.output)
+    _validate_output_path(parser, output)
+    decode_steps, device, memory_option = _preflight_options(parser, args)
+    source, selection = _prepare_keyframes(parser, args)
+    keyframe_images, load_seconds = _load_keyframe_images(
+        parser, args, source, selection
+    )
+    keyframes = selection.positions
 
     rule = {
         "criterion": "latent_token_rmse",
@@ -384,17 +505,17 @@ def main() -> None:
                     ParallelLoopMapper.from_checkpoint(
                         args.checkpoint,
                         num_gpus=args.num_gpus,
-                        memory_efficient=memory_efficient_config,
+                        accelerate=args.accelerate,
+                        memory_efficient=memory_option,
                     )
                 )
             else:
                 model = LoopMapper.from_checkpoint(
-                    args.checkpoint, device=device
+                    args.checkpoint,
+                    device=device,
+                    accelerate=args.accelerate,
+                    memory_efficient=memory_option,
                 )
-                if memory_efficient_config is not None:
-                    model.model.memory_efficient_inference = (
-                        memory_efficient_config
-                    )
         except (OSError, RuntimeError, ValueError) as error:
             parser.error(str(error))
         started = time.perf_counter()
@@ -402,15 +523,20 @@ def main() -> None:
             model,
             keyframe_images,
             keyframes,
-            num_frames,
+            source.num_frames,
             max_steps=args.max_steps,
             decode_steps=decode_steps,
             adaptive_stopping=rule,
-            timestamps=timestamps,
+            timestamps=source.timestamps,
         )
         if device.type == "cuda":
             torch.cuda.synchronize(device)
         loop_seconds = time.perf_counter() - started
+        acc_cfg = getattr(model, "accelerated_inference", None)
+        active_acc = acc_cfg.preset if acc_cfg is not None else "off"
+        active_mem = (
+            getattr(model, "memory_efficient_inference", None) is not None
+        )
     loop_result = result.loop
     fired = (
         "rule fired"
@@ -437,18 +563,20 @@ def main() -> None:
         intrinsics=result.intrinsics,
         is_keyframe=result.is_keyframe,
         keyframes=keyframes,
-        frames=np.array(frame_names),
+        frames=np.array(source.frame_names),
         timestamps=result.timestamps,
-        timestamp_source=timestamp_source,
+        timestamp_source=source.timestamp_source,
         stop_step=loop_result.stop_step,
         trajectory_step=result.trajectory_step,
         **trajectory_arrays,
     )
     write_tum_trajectory(
-        output / "trajectory_tum.txt", result.camera_to_world, timestamps
+        output / "trajectory_tum.txt", result.camera_to_world, source.timestamps
     )
     image_array = keyframe_images.numpy()
-    keyframe_names = np.array([frame_names[position] for position in keyframes])
+    keyframe_names = np.array(
+        [source.frame_names[position] for position in keyframes]
+    )
     requested = sorted(set(decode_steps or ()))
     saved_passes = [
         ("K_stop", loop_result.stop_step),
@@ -463,7 +591,7 @@ def main() -> None:
             **loop_result.reconstructions[step].to_numpy(),
         )
     print(
-        f"trajectory of all {num_frames} frames -> "
+        f"trajectory of all {source.num_frames} frames -> "
         f"{output / 'trajectory.npz'}, {output / 'trajectory_tum.txt'}"
     )
 
@@ -490,13 +618,13 @@ def main() -> None:
 
     summary = {
         "source": args.images or args.video,
-        "timestamp_source": timestamp_source,
+        "timestamp_source": source.timestamp_source,
         "trajectory_step": result.trajectory_step,
-        "num_frames": num_frames,
-        "stream_hz": stream_hz,
-        "resolution_hw": [height, width],
-        "patches_per_frame": patches_per_frame,
-        "stride": stride,
+        "num_frames": source.num_frames,
+        "stream_hz": source.stream_hz,
+        "resolution_hw": [selection.height, selection.width],
+        "patches_per_frame": selection.patches_per_frame,
+        "stride": selection.stride,
         "num_keyframes": len(keyframes),
         "keyframe_selection": {
             key: getattr(args, key)
@@ -518,7 +646,8 @@ def main() -> None:
             value if math.isfinite(value) else None
             for value in loop_result.signals
         ],
-        "memory_efficient": memory_efficient_config is not None,
+        "accelerate": active_acc,
+        "memory_efficient": active_mem,
         "num_gpus": args.num_gpus,
         "load_seconds": load_seconds,
         "loop_seconds": loop_seconds,
