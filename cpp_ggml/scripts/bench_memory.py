@@ -205,15 +205,36 @@ def main() -> None:
             images = torch.from_numpy(frames).unsqueeze(0).to(args.device)
 
             arms = {
-                "cpp-plain": [],
-                "cpp-plain-fast": ["--no-f32-accuracy"],
-                "cpp-me": [
+                "cpp-plain": [
+                    "--accelerate",
+                    "off",
                     "--memory-efficient",
+                    "off",
+                    "--no-quantize-weights",
+                ],
+                "cpp-plain-fast": [
+                    "--accelerate",
+                    "off",
+                    "--memory-efficient",
+                    "off",
+                    "--no-quantize-weights",
+                    "--no-f32-accuracy",
+                ],
+                "cpp-me": [
+                    "--accelerate",
+                    "off",
+                    "--memory-efficient",
+                    "on",
+                    "--no-quantize-weights",
                     "--chunk-tokens",
                     str(args.chunk_tokens),
                 ],
                 "cpp-me-offload": [
+                    "--accelerate",
+                    "off",
                     "--memory-efficient",
+                    "on",
+                    "--no-quantize-weights",
                     "--chunk-tokens",
                     str(args.chunk_tokens),
                     "--host-offload-above-patches",

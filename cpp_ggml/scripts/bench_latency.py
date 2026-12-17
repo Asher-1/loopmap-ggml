@@ -91,6 +91,7 @@ def cpp_best_ms(
     warmup: int,
     max_steps: int,
     f32: bool,
+    upstream_schedule: bool = False,
 ) -> tuple[float, int]:
     with tempfile.TemporaryDirectory() as td:
         prefix = f"{td}/out"
@@ -115,6 +116,21 @@ def cpp_best_ms(
             "--warmup",
             str(warmup),
         ]
+        if upstream_schedule:
+            # Upstream 08f4522 default path: accelerate=auto (balanced on GPU)
+            # + memory_efficient=auto (chunked/offload + W8A16 on GPU).
+            cmd += ["--accelerate", "auto", "--memory-efficient", "auto"]
+        else:
+            # This benchmark measures the plain unquantized dense schedule
+            # (the torch arm is a raw LoopMap.forward); keep the CLI on the
+            # same path instead of the new upstream auto GPU presets.
+            cmd += [
+                "--accelerate",
+                "off",
+                "--memory-efficient",
+                "off",
+                "--no-quantize-weights",
+            ]
         if max_steps:
             cmd += ["--max-steps", str(max_steps)]
         if not f32:
@@ -193,6 +209,14 @@ def main() -> None:
         "the ratio would describe the tier's pass count rather than the "
         "implementation.",
     )
+    ap.add_argument(
+        "--upstream-schedule",
+        action="store_true",
+        help="measure the upstream 08f4522 default schedule on both arms: "
+        "torch LoopMapper(accelerate='auto', memory_efficient='auto') and "
+        "the C++ CLI's default auto resolution (accelerated balanced + ME "
+        "+ W8A16 on GPU) instead of the raw unquantized dense schedule",
+    )
     args = ap.parse_args()
 
     clocks = lock_clocks()
@@ -211,6 +235,7 @@ def main() -> None:
         torch_device,
         f32=args.torch_f32,
         tier_gguf=args.torch_tier_gguf,
+        upstream_schedule=args.upstream_schedule,
     )
 
     cpp_rounds, torch_rounds, steps = [], [], []
@@ -231,6 +256,7 @@ def main() -> None:
             args.warmup,
             args.max_steps,
             not args.no_f32_accuracy,
+            upstream_schedule=args.upstream_schedule,
         )
         cpp_rounds.append(c_ms)
         steps.append(c_steps)
@@ -256,6 +282,10 @@ def main() -> None:
         "warmup": args.warmup,
         "rounds": args.rounds,
         "cpp_f32_accuracy": not args.no_f32_accuracy,
+        "upstream_schedule": bool(args.upstream_schedule),
+        "cpp_schedule": (
+            "upstream-auto" if args.upstream_schedule else "raw-off"
+        ),
         "torch_autocast": "none (f32)" if args.torch_f32 else "bf16 (official)",
         "torch_tf32": torch_tf32,
         "torch_tier_gguf": args.torch_tier_gguf or None,

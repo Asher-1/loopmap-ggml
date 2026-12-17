@@ -1,0 +1,838 @@
+{
+  "model": "vggt-omega",
+  "final": {
+    "pointmaps_abs_rel": 0.025277963222135453,
+    "pointmaps_inlier_thres_103": 0.8956285979132738,
+    "depth_abs_rel": 0.016830445526105516,
+    "depth_inlier_thres_103": 0.8645649595601482,
+    "ray_dirs_err_deg": 0.6800260926792926,
+    "pose_ate_rmse": 0.008186218368432875,
+    "pose_auc_1": 47.04642886138328,
+    "pose_auc_5": 80.02217546362006,
+    "pose_auc_30": 95.90195462425477
+  },
+  "per_view": {
+    "2": {
+      "sets": 13,
+      "rows": [
+        {
+          "pointmaps_abs_rel": 0.018146634101867676,
+          "pointmaps_inlier_thres_103": 0.9208818078041077,
+          "depth_abs_rel": 0.015779107809066772,
+          "depth_inlier_thres_103": 0.8876532316207886,
+          "ray_dirs_err_deg": 0.6028841882944107,
+          "pose_ate_rmse": 0.002954114467214954,
+          "pose_auc_1": 0.0,
+          "pose_auc_5": 80.0,
+          "pose_auc_30": 96.66666666666667
+        },
+        {
+          "pointmaps_abs_rel": 0.02194572240114212,
+          "pointmaps_inlier_thres_103": 0.9020653367042542,
+          "depth_abs_rel": 0.013296538963913918,
+          "depth_inlier_thres_103": 0.8942337036132812,
+          "ray_dirs_err_deg": 0.7497040033340454,
+          "pose_ate_rmse": 0.00022135545638441768,
+          "pose_auc_1": 0.0,
+          "pose_auc_5": 60.0,
+          "pose_auc_30": 93.33333333333333
+        },
+        {
+          "pointmaps_abs_rel": 0.009903945028781891,
+          "pointmaps_inlier_thres_103": 0.9790396690368652,
+          "depth_abs_rel": 0.010734647512435913,
+          "depth_inlier_thres_103": 0.956360399723053,
+          "ray_dirs_err_deg": 0.5299497991800308,
+          "pose_ate_rmse": 0.0027533478581675884,
+          "pose_auc_1": 100.0,
+          "pose_auc_5": 100.0,
+          "pose_auc_30": 100.0
+        },
+        {
+          "pointmaps_abs_rel": 0.02698260173201561,
+          "pointmaps_inlier_thres_103": 0.9070440530776978,
+          "depth_abs_rel": 0.009919064119458199,
+          "depth_inlier_thres_103": 0.9640282392501831,
+          "ray_dirs_err_deg": 0.8634316325187683,
+          "pose_ate_rmse": 0.004602717533680172,
+          "pose_auc_1": 0.0,
+          "pose_auc_5": 20.0,
+          "pose_auc_30": 86.66666666666667
+        },
+        {
+          "pointmaps_abs_rel": 0.025573324412107468,
+          "pointmaps_inlier_thres_103": 0.8584981560707092,
+          "depth_abs_rel": 0.023002929985523224,
+          "depth_inlier_thres_103": 0.7660079002380371,
+          "ray_dirs_err_deg": 0.913929283618927,
+          "pose_ate_rmse": 0.0020320415200407137,
+          "pose_auc_1": 0.0,
+          "pose_auc_5": 80.0,
+          "pose_auc_30": 96.66666666666667
+        },
+        {
+          "pointmaps_abs_rel": 0.04960188269615173,
+          "pointmaps_inlier_thres_103": 0.6368533968925476,
+          "depth_abs_rel": 0.03911431506276131,
+          "depth_inlier_thres_103": 0.6701218485832214,
+          "ray_dirs_err_deg": 0.7119921743869781,
+          "pose_ate_rmse": 0.0016494864173528636,
+          "pose_auc_1": 100.0,
+          "pose_auc_5": 100.0,
+          "pose_auc_30": 100.0
+        },
+        {
+          "pointmaps_abs_rel": 0.028650572523474693,
+          "pointmaps_inlier_thres_103": 0.9481362104415894,
+          "depth_abs_rel": 0.013097911141812801,
+          "depth_inlier_thres_103": 0.9719600081443787,
+          "ray_dirs_err_deg": 1.0882896184921265,
+          "pose_ate_rmse": 0.014613642991323866,
+          "pose_auc_1": 0.0,
+          "pose_auc_5": 80.0,
+          "pose_auc_30": 96.66666666666667
+        },
+        {
+          "pointmaps_abs_rel": 0.02100810408592224,
+          "pointmaps_inlier_thres_103": 0.9780861139297485,
+          "depth_abs_rel": 0.0181783027946949,
+          "depth_inlier_thres_103": 0.821934163570404,
+          "ray_dirs_err_deg": 0.8724489808082581,
+          "pose_ate_rmse": 0.002680778550865416,
+          "pose_auc_1": 0.0,
+          "pose_auc_5": 80.0,
+          "pose_auc_30": 96.66666666666667
+        },
+        {
+          "pointmaps_abs_rel": 0.04636714980006218,
+          "pointmaps_inlier_thres_103": 0.6016972064971924,
+          "depth_abs_rel": 0.03825977444648743,
+          "depth_inlier_thres_103": 0.3794884979724884,
+          "ray_dirs_err_deg": 1.670693576335907,
+          "pose_ate_rmse": 0.010477812434328146,
+          "pose_auc_1": 0.0,
+          "pose_auc_5": 80.0,
+          "pose_auc_30": 96.66666666666667
+        },
+        {
+          "pointmaps_abs_rel": 0.013114511035382748,
+          "pointmaps_inlier_thres_103": 0.9674688577651978,
+          "depth_abs_rel": 0.014369795098900795,
+          "depth_inlier_thres_103": 0.9037222862243652,
+          "ray_dirs_err_deg": 0.6260914653539658,
+          "pose_ate_rmse": 0.0016829682579902936,
+          "pose_auc_1": 100.0,
+          "pose_auc_5": 100.0,
+          "pose_auc_30": 100.0
+        },
+        {
+          "pointmaps_abs_rel": 0.035591110587120056,
+          "pointmaps_inlier_thres_103": 0.8907544612884521,
+          "depth_abs_rel": 0.018676847219467163,
+          "depth_inlier_thres_103": 0.8474128842353821,
+          "ray_dirs_err_deg": 0.511029064655304,
+          "pose_ate_rmse": 0.00359670956488041,
+          "pose_auc_1": 100.0,
+          "pose_auc_5": 100.0,
+          "pose_auc_30": 100.0
+        },
+        {
+          "pointmaps_abs_rel": 0.013625994324684143,
+          "pointmaps_inlier_thres_103": 0.9654228091239929,
+          "depth_abs_rel": 0.012554538436233997,
+          "depth_inlier_thres_103": 0.9375600814819336,
+          "ray_dirs_err_deg": 0.5173289477825165,
+          "pose_ate_rmse": 0.004583550964720681,
+          "pose_auc_1": 100.0,
+          "pose_auc_5": 100.0,
+          "pose_auc_30": 100.0
+        },
+        {
+          "pointmaps_abs_rel": 0.02391500398516655,
+          "pointmaps_inlier_thres_103": 0.9640873670578003,
+          "depth_abs_rel": 0.013963397592306137,
+          "depth_inlier_thres_103": 0.9063149690628052,
+          "ray_dirs_err_deg": 1.0649487674236298,
+          "pose_ate_rmse": 0.011157181375413534,
+          "pose_auc_1": 0.0,
+          "pose_auc_5": 80.0,
+          "pose_auc_30": 96.66666666666667
+        }
+      ],
+      "mean": {
+        "pointmaps_abs_rel": 0.02572511974722147,
+        "pointmaps_inlier_thres_103": 0.8861565727453965,
+        "depth_abs_rel": 0.018534397706389427,
+        "depth_inlier_thres_103": 0.8389844779784863,
+        "ray_dirs_err_deg": 0.8248247309372976,
+        "pose_ate_rmse": 0.00484659287633562,
+        "pose_auc_1": 38.46153846153846,
+        "pose_auc_5": 81.53846153846153,
+        "pose_auc_30": 96.92307692307693
+      }
+    },
+    "4": {
+      "sets": 13,
+      "rows": [
+        {
+          "pointmaps_abs_rel": 0.019354164600372314,
+          "pointmaps_inlier_thres_103": 0.9229996800422668,
+          "depth_abs_rel": 0.013062087818980217,
+          "depth_inlier_thres_103": 0.9040819406509399,
+          "ray_dirs_err_deg": 0.5699912533164024,
+          "pose_ate_rmse": 0.0039351742537230856,
+          "pose_auc_1": 50.0,
+          "pose_auc_5": 86.66666666666666,
+          "pose_auc_30": 97.77777777777776
+        },
+        {
+          "pointmaps_abs_rel": 0.019949551671743393,
+          "pointmaps_inlier_thres_103": 0.9366157054901123,
+          "depth_abs_rel": 0.013685815967619419,
+          "depth_inlier_thres_103": 0.8985559344291687,
+          "ray_dirs_err_deg": 0.7352099418640137,
+          "pose_ate_rmse": 0.004914245607078099,
+          "pose_auc_1": 83.33333333333334,
+          "pose_auc_5": 86.66666666666669,
+          "pose_auc_30": 97.77777777777779
+        },
+        {
+          "pointmaps_abs_rel": 0.012892168946564198,
+          "pointmaps_inlier_thres_103": 0.9773207902908325,
+          "depth_abs_rel": 0.011211670935153961,
+          "depth_inlier_thres_103": 0.9478168487548828,
+          "ray_dirs_err_deg": 0.7874590456485748,
+          "pose_ate_rmse": 0.0036424728307527035,
+          "pose_auc_1": 83.33333333333334,
+          "pose_auc_5": 93.33333333333333,
+          "pose_auc_30": 98.88888888888889
+        },
+        {
+          "pointmaps_abs_rel": 0.023916510865092278,
+          "pointmaps_inlier_thres_103": 0.9476324319839478,
+          "depth_abs_rel": 0.014690082520246506,
+          "depth_inlier_thres_103": 0.9001146554946899,
+          "ray_dirs_err_deg": 0.8276491314172745,
+          "pose_ate_rmse": 0.010630812126498967,
+          "pose_auc_1": 16.666666666666664,
+          "pose_auc_5": 70.0,
+          "pose_auc_30": 94.99999999999999
+        },
+        {
+          "pointmaps_abs_rel": 0.016608545556664467,
+          "pointmaps_inlier_thres_103": 0.9274522662162781,
+          "depth_abs_rel": 0.017206963151693344,
+          "depth_inlier_thres_103": 0.9216170907020569,
+          "ray_dirs_err_deg": 0.6747004240751266,
+          "pose_ate_rmse": 0.0026244317818600784,
+          "pose_auc_1": 83.33333333333334,
+          "pose_auc_5": 96.66666666666669,
+          "pose_auc_30": 99.44444444444446
+        },
+        {
+          "pointmaps_abs_rel": 0.03266238793730736,
+          "pointmaps_inlier_thres_103": 0.7727206349372864,
+          "depth_abs_rel": 0.02981974184513092,
+          "depth_inlier_thres_103": 0.7103498578071594,
+          "ray_dirs_err_deg": 0.6898180544376373,
+          "pose_ate_rmse": 0.003727828488790317,
+          "pose_auc_1": 66.66666666666666,
+          "pose_auc_5": 90.0,
+          "pose_auc_30": 98.33333333333333
+        },
+        {
+          "pointmaps_abs_rel": 0.02798602730035782,
+          "pointmaps_inlier_thres_103": 0.9012129902839661,
+          "depth_abs_rel": 0.008969645947217941,
+          "depth_inlier_thres_103": 0.9845905303955078,
+          "ray_dirs_err_deg": 0.8172051161527634,
+          "pose_ate_rmse": 0.008668339958506499,
+          "pose_auc_1": 50.0,
+          "pose_auc_5": 86.66666666666666,
+          "pose_auc_30": 97.77777777777776
+        },
+        {
+          "pointmaps_abs_rel": 0.018278300762176514,
+          "pointmaps_inlier_thres_103": 0.9123026728630066,
+          "depth_abs_rel": 0.01331210508942604,
+          "depth_inlier_thres_103": 0.9482854604721069,
+          "ray_dirs_err_deg": 0.6594084352254868,
+          "pose_ate_rmse": 0.007557647583487866,
+          "pose_auc_1": 33.33333333333333,
+          "pose_auc_5": 76.66666666666666,
+          "pose_auc_30": 96.11111111111109
+        },
+        {
+          "pointmaps_abs_rel": 0.034398697316646576,
+          "pointmaps_inlier_thres_103": 0.8465431928634644,
+          "depth_abs_rel": 0.013003112748265266,
+          "depth_inlier_thres_103": 0.9559614658355713,
+          "ray_dirs_err_deg": 0.7473216354846954,
+          "pose_ate_rmse": 0.006468531041061549,
+          "pose_auc_1": 66.66666666666666,
+          "pose_auc_5": 93.33333333333333,
+          "pose_auc_30": 98.88888888888889
+        },
+        {
+          "pointmaps_abs_rel": 0.01485641673207283,
+          "pointmaps_inlier_thres_103": 0.9863864779472351,
+          "depth_abs_rel": 0.011022830381989479,
+          "depth_inlier_thres_103": 0.9771345853805542,
+          "ray_dirs_err_deg": 0.869285985827446,
+          "pose_ate_rmse": 0.0013701051937136878,
+          "pose_auc_1": 100.0,
+          "pose_auc_5": 100.0,
+          "pose_auc_30": 100.0
+        },
+        {
+          "pointmaps_abs_rel": 0.040910713374614716,
+          "pointmaps_inlier_thres_103": 0.7271566987037659,
+          "depth_abs_rel": 0.019454501569271088,
+          "depth_inlier_thres_103": 0.8303377032279968,
+          "ray_dirs_err_deg": 0.4604876711964607,
+          "pose_ate_rmse": 0.008449637710207247,
+          "pose_auc_1": 66.66666666666666,
+          "pose_auc_5": 93.33333333333333,
+          "pose_auc_30": 98.88888888888889
+        },
+        {
+          "pointmaps_abs_rel": 0.02419622242450714,
+          "pointmaps_inlier_thres_103": 0.9418615102767944,
+          "depth_abs_rel": 0.023277265951037407,
+          "depth_inlier_thres_103": 0.6886743307113647,
+          "ray_dirs_err_deg": 0.7336829006671906,
+          "pose_ate_rmse": 0.015683260884758642,
+          "pose_auc_1": 50.0,
+          "pose_auc_5": 83.33333333333333,
+          "pose_auc_30": 97.22222222222221
+        },
+        {
+          "pointmaps_abs_rel": 0.016800031065940857,
+          "pointmaps_inlier_thres_103": 0.9767379760742188,
+          "depth_abs_rel": 0.01165153831243515,
+          "depth_inlier_thres_103": 0.9403570890426636,
+          "ray_dirs_err_deg": 0.7039673924446106,
+          "pose_ate_rmse": 0.006596999665954452,
+          "pose_auc_1": 83.33333333333334,
+          "pose_auc_5": 96.66666666666669,
+          "pose_auc_30": 99.44444444444446
+        }
+      ],
+      "mean": {
+        "pointmaps_abs_rel": 0.023293056811850805,
+        "pointmaps_inlier_thres_103": 0.905918694459475,
+        "depth_abs_rel": 0.015412874018343596,
+        "depth_inlier_thres_103": 0.8929136533003587,
+        "ray_dirs_err_deg": 0.7135528452121295,
+        "pose_ate_rmse": 0.006482268240491784,
+        "pose_auc_1": 64.1025641025641,
+        "pose_auc_5": 88.71794871794873,
+        "pose_auc_30": 98.11965811965813
+      }
+    },
+    "8": {
+      "sets": 13,
+      "rows": [
+        {
+          "pointmaps_abs_rel": 0.02058243378996849,
+          "pointmaps_inlier_thres_103": 0.9085831642150879,
+          "depth_abs_rel": 0.024994611740112305,
+          "depth_inlier_thres_103": 0.7012326121330261,
+          "ray_dirs_err_deg": 0.6976849175989628,
+          "pose_ate_rmse": 0.012673245366385377,
+          "pose_auc_1": 10.714285714285714,
+          "pose_auc_5": 50.71428571428571,
+          "pose_auc_30": 89.76190476190474
+        },
+        {
+          "pointmaps_abs_rel": 0.026296144351363182,
+          "pointmaps_inlier_thres_103": 0.9261237978935242,
+          "depth_abs_rel": 0.010760568082332611,
+          "depth_inlier_thres_103": 0.9304457902908325,
+          "ray_dirs_err_deg": 0.643309935927391,
+          "pose_ate_rmse": 0.009508108595633703,
+          "pose_auc_1": 46.42857142857143,
+          "pose_auc_5": 75.71428571428571,
+          "pose_auc_30": 95.83333333333334
+        },
+        {
+          "pointmaps_abs_rel": 0.0116258654743433,
+          "pointmaps_inlier_thres_103": 0.9826569557189941,
+          "depth_abs_rel": 0.012161420658230782,
+          "depth_inlier_thres_103": 0.9502198696136475,
+          "ray_dirs_err_deg": 0.5947015229612589,
+          "pose_ate_rmse": 0.005850008266406935,
+          "pose_auc_1": 75.0,
+          "pose_auc_5": 92.85714285714285,
+          "pose_auc_30": 98.8095238095238
+        },
+        {
+          "pointmaps_abs_rel": 0.029732948169112206,
+          "pointmaps_inlier_thres_103": 0.9263340830802917,
+          "depth_abs_rel": 0.01560268085449934,
+          "depth_inlier_thres_103": 0.8786758184432983,
+          "ray_dirs_err_deg": 0.8211020957678556,
+          "pose_ate_rmse": 0.013826911440368048,
+          "pose_auc_1": 0.0,
+          "pose_auc_5": 38.57142857142857,
+          "pose_auc_30": 82.26190476190477
+        },
+        {
+          "pointmaps_abs_rel": 0.01906498335301876,
+          "pointmaps_inlier_thres_103": 0.9456870555877686,
+          "depth_abs_rel": 0.02028580568730831,
+          "depth_inlier_thres_103": 0.7896476984024048,
+          "ray_dirs_err_deg": 0.7512543089687824,
+          "pose_ate_rmse": 0.011884756324923543,
+          "pose_auc_1": 57.14285714285714,
+          "pose_auc_5": 81.42857142857143,
+          "pose_auc_30": 96.3095238095238
+        },
+        {
+          "pointmaps_abs_rel": 0.04000953212380409,
+          "pointmaps_inlier_thres_103": 0.6737596988677979,
+          "depth_abs_rel": 0.04024623706936836,
+          "depth_inlier_thres_103": 0.4763132929801941,
+          "ray_dirs_err_deg": 0.7453288342803717,
+          "pose_ate_rmse": 0.02372966712206435,
+          "pose_auc_1": 35.714285714285715,
+          "pose_auc_5": 72.85714285714285,
+          "pose_auc_30": 95.47619047619045
+        },
+        {
+          "pointmaps_abs_rel": 0.013348197564482689,
+          "pointmaps_inlier_thres_103": 0.9843724966049194,
+          "depth_abs_rel": 0.010176600888371468,
+          "depth_inlier_thres_103": 0.9909992218017578,
+          "ray_dirs_err_deg": 0.6024156920611858,
+          "pose_ate_rmse": 0.007096367045295992,
+          "pose_auc_1": 57.14285714285714,
+          "pose_auc_5": 87.85714285714285,
+          "pose_auc_30": 97.97619047619047
+        },
+        {
+          "pointmaps_abs_rel": 0.015696931630373,
+          "pointmaps_inlier_thres_103": 0.9472295045852661,
+          "depth_abs_rel": 0.01473393477499485,
+          "depth_inlier_thres_103": 0.9593217372894287,
+          "ray_dirs_err_deg": 0.6630873382091522,
+          "pose_ate_rmse": 0.0052359722941754325,
+          "pose_auc_1": 71.42857142857143,
+          "pose_auc_5": 90.0,
+          "pose_auc_30": 98.33333333333333
+        },
+        {
+          "pointmaps_abs_rel": 0.03038664534687996,
+          "pointmaps_inlier_thres_103": 0.9145952463150024,
+          "depth_abs_rel": 0.012545507401227951,
+          "depth_inlier_thres_103": 0.9494829177856445,
+          "ray_dirs_err_deg": 0.5792790465056896,
+          "pose_ate_rmse": 0.006688188448618883,
+          "pose_auc_1": 64.28571428571429,
+          "pose_auc_5": 92.14285714285715,
+          "pose_auc_30": 98.6904761904762
+        },
+        {
+          "pointmaps_abs_rel": 0.03676517680287361,
+          "pointmaps_inlier_thres_103": 0.849987804889679,
+          "depth_abs_rel": 0.012846602126955986,
+          "depth_inlier_thres_103": 0.9568660855293274,
+          "ray_dirs_err_deg": 0.5709692239761353,
+          "pose_ate_rmse": 0.010408384848798571,
+          "pose_auc_1": 78.57142857142857,
+          "pose_auc_5": 93.57142857142857,
+          "pose_auc_30": 98.92857142857143
+        },
+        {
+          "pointmaps_abs_rel": 0.023465022444725037,
+          "pointmaps_inlier_thres_103": 0.8913493156433105,
+          "depth_abs_rel": 0.016547534614801407,
+          "depth_inlier_thres_103": 0.8290925025939941,
+          "ray_dirs_err_deg": 0.5947594866156578,
+          "pose_ate_rmse": 0.006387912948287076,
+          "pose_auc_1": 64.28571428571429,
+          "pose_auc_5": 85.0,
+          "pose_auc_30": 94.40476190476193
+        },
+        {
+          "pointmaps_abs_rel": 0.021889647468924522,
+          "pointmaps_inlier_thres_103": 0.9639607667922974,
+          "depth_abs_rel": 0.016366973519325256,
+          "depth_inlier_thres_103": 0.8974329829216003,
+          "ray_dirs_err_deg": 0.837932787835598,
+          "pose_ate_rmse": 0.00807004674066657,
+          "pose_auc_1": 57.14285714285714,
+          "pose_auc_5": 90.0,
+          "pose_auc_30": 98.33333333333331
+        },
+        {
+          "pointmaps_abs_rel": 0.018361445516347885,
+          "pointmaps_inlier_thres_103": 0.9567509889602661,
+          "depth_abs_rel": 0.009472550824284554,
+          "depth_inlier_thres_103": 0.9735732674598694,
+          "ray_dirs_err_deg": 0.6493576318025589,
+          "pose_ate_rmse": 0.006043270702338051,
+          "pose_auc_1": 82.14285714285714,
+          "pose_auc_5": 96.42857142857142,
+          "pose_auc_30": 99.4047619047619
+        }
+      ],
+      "mean": {
+        "pointmaps_abs_rel": 0.02363269031047821,
+        "pointmaps_inlier_thres_103": 0.9131839137810928,
+        "depth_abs_rel": 0.016672386787831783,
+        "depth_inlier_thres_103": 0.867946445941925,
+        "ray_dirs_err_deg": 0.6731679094238923,
+        "pose_ate_rmse": 0.009800218472612502,
+        "pose_auc_1": 53.84615384615384,
+        "pose_auc_5": 80.54945054945054,
+        "pose_auc_30": 95.73260073260073
+      }
+    },
+    "16": {
+      "sets": 11,
+      "rows": [
+        {
+          "pointmaps_abs_rel": 0.021504130214452744,
+          "pointmaps_inlier_thres_103": 0.9411097168922424,
+          "depth_abs_rel": 0.02079000696539879,
+          "depth_inlier_thres_103": 0.7686522603034973,
+          "ray_dirs_err_deg": 0.42710350174456835,
+          "pose_ate_rmse": 0.007220661595085417,
+          "pose_auc_1": 20.0,
+          "pose_auc_5": 69.66666666666667,
+          "pose_auc_30": 94.27777777777777
+        },
+        {
+          "pointmaps_abs_rel": 0.018764354288578033,
+          "pointmaps_inlier_thres_103": 0.9591363668441772,
+          "depth_abs_rel": 0.019238805398344994,
+          "depth_inlier_thres_103": 0.8387899398803711,
+          "ray_dirs_err_deg": 0.5912337768822908,
+          "pose_ate_rmse": 0.010331840809181668,
+          "pose_auc_1": 42.5,
+          "pose_auc_5": 75.66666666666667,
+          "pose_auc_30": 92.25000000000001
+        },
+        {
+          "pointmaps_abs_rel": 0.021831803023815155,
+          "pointmaps_inlier_thres_103": 0.9751769304275513,
+          "depth_abs_rel": 0.010397285223007202,
+          "depth_inlier_thres_103": 0.9732571840286255,
+          "ray_dirs_err_deg": 0.7968259118497372,
+          "pose_ate_rmse": 0.00570886104053891,
+          "pose_auc_1": 48.333333333333336,
+          "pose_auc_5": 75.5,
+          "pose_auc_30": 92.27777777777779
+        },
+        {
+          "pointmaps_abs_rel": 0.03388599678874016,
+          "pointmaps_inlier_thres_103": 0.783012866973877,
+          "depth_abs_rel": 0.0272656437009573,
+          "depth_inlier_thres_103": 0.6978288888931274,
+          "ray_dirs_err_deg": 0.5240958984941244,
+          "pose_ate_rmse": 0.010093914031116803,
+          "pose_auc_1": 34.166666666666664,
+          "pose_auc_5": 69.0,
+          "pose_auc_30": 92.88888888888891
+        },
+        {
+          "pointmaps_abs_rel": 0.03322863578796387,
+          "pointmaps_inlier_thres_103": 0.8084975481033325,
+          "depth_abs_rel": 0.009460758417844772,
+          "depth_inlier_thres_103": 0.9700084924697876,
+          "ray_dirs_err_deg": 0.5418961215764284,
+          "pose_ate_rmse": 0.011117033639417542,
+          "pose_auc_1": 21.666666666666668,
+          "pose_auc_5": 75.33333333333333,
+          "pose_auc_30": 95.58333333333333
+        },
+        {
+          "pointmaps_abs_rel": 0.025943228974938393,
+          "pointmaps_inlier_thres_103": 0.8838847279548645,
+          "depth_abs_rel": 0.01070763822644949,
+          "depth_inlier_thres_103": 0.9416123032569885,
+          "ray_dirs_err_deg": 0.5635767951607704,
+          "pose_ate_rmse": 0.006704616916412716,
+          "pose_auc_1": 68.33333333333333,
+          "pose_auc_5": 92.0,
+          "pose_auc_30": 98.66666666666667
+        },
+        {
+          "pointmaps_abs_rel": 0.030186306685209274,
+          "pointmaps_inlier_thres_103": 0.8584844470024109,
+          "depth_abs_rel": 0.01166245061904192,
+          "depth_inlier_thres_103": 0.9618322849273682,
+          "ray_dirs_err_deg": 0.6687858868390322,
+          "pose_ate_rmse": 0.008102905062477038,
+          "pose_auc_1": 39.166666666666664,
+          "pose_auc_5": 79.16666666666667,
+          "pose_auc_30": 96.25
+        },
+        {
+          "pointmaps_abs_rel": 0.02585551142692566,
+          "pointmaps_inlier_thres_103": 0.9485790133476257,
+          "depth_abs_rel": 0.015077966265380383,
+          "depth_inlier_thres_103": 0.8692916035652161,
+          "ray_dirs_err_deg": 0.6079592872411013,
+          "pose_ate_rmse": 0.008028974465397732,
+          "pose_auc_1": 40.0,
+          "pose_auc_5": 78.33333333333333,
+          "pose_auc_30": 94.33333333333334
+        },
+        {
+          "pointmaps_abs_rel": 0.02325350046157837,
+          "pointmaps_inlier_thres_103": 0.9144597053527832,
+          "depth_abs_rel": 0.012810921296477318,
+          "depth_inlier_thres_103": 0.9506468176841736,
+          "ray_dirs_err_deg": 0.5442859586328268,
+          "pose_ate_rmse": 0.007060750131737972,
+          "pose_auc_1": 77.5,
+          "pose_auc_5": 91.16666666666667,
+          "pose_auc_30": 98.16666666666669
+        },
+        {
+          "pointmaps_abs_rel": 0.04377049207687378,
+          "pointmaps_inlier_thres_103": 0.7508796453475952,
+          "depth_abs_rel": 0.018947448581457138,
+          "depth_inlier_thres_103": 0.8034179210662842,
+          "ray_dirs_err_deg": 0.6760746985673904,
+          "pose_ate_rmse": 0.012500632405094149,
+          "pose_auc_1": 36.666666666666664,
+          "pose_auc_5": 75.50000000000001,
+          "pose_auc_30": 95.69444444444446
+        },
+        {
+          "pointmaps_abs_rel": 0.023841097950935364,
+          "pointmaps_inlier_thres_103": 0.9477642774581909,
+          "depth_abs_rel": 0.013511404395103455,
+          "depth_inlier_thres_103": 0.9519742727279663,
+          "ray_dirs_err_deg": 0.7094172369688749,
+          "pose_ate_rmse": 0.008879423495732449,
+          "pose_auc_1": 56.666666666666664,
+          "pose_auc_5": 88.83333333333333,
+          "pose_auc_30": 98.13888888888887
+        }
+      ],
+      "mean": {
+        "pointmaps_abs_rel": 0.027460459789091892,
+        "pointmaps_inlier_thres_103": 0.88827138597315,
+        "depth_abs_rel": 0.01544275718995116,
+        "depth_inlier_thres_103": 0.8843010880730369,
+        "ray_dirs_err_deg": 0.6046595521779223,
+        "pose_ate_rmse": 0.008704510326562945,
+        "pose_auc_1": 44.09090909090909,
+        "pose_auc_5": 79.10606060606061,
+        "pose_auc_30": 95.32070707070707
+      }
+    },
+    "24": {
+      "sets": 10,
+      "rows": [
+        {
+          "pointmaps_abs_rel": 0.027079293504357338,
+          "pointmaps_inlier_thres_103": 0.9155321717262268,
+          "depth_abs_rel": 0.011120992712676525,
+          "depth_inlier_thres_103": 0.9446083903312683,
+          "ray_dirs_err_deg": 0.7966627844919761,
+          "pose_ate_rmse": 0.009717524683719727,
+          "pose_auc_1": 25.724637681159418,
+          "pose_auc_5": 55.869565217391305,
+          "pose_auc_30": 87.81400966183578
+        },
+        {
+          "pointmaps_abs_rel": 0.029134726151823997,
+          "pointmaps_inlier_thres_103": 0.8909595608711243,
+          "depth_abs_rel": 0.021382873877882957,
+          "depth_inlier_thres_103": 0.6987218856811523,
+          "ray_dirs_err_deg": 0.4884357961515586,
+          "pose_ate_rmse": 0.011647419636782069,
+          "pose_auc_1": 8.695652173913043,
+          "pose_auc_5": 50.50724637681159,
+          "pose_auc_30": 89.85507246376811
+        },
+        {
+          "pointmaps_abs_rel": 0.017438581213355064,
+          "pointmaps_inlier_thres_103": 0.9608335494995117,
+          "depth_abs_rel": 0.016315368935465813,
+          "depth_inlier_thres_103": 0.9003487229347229,
+          "ray_dirs_err_deg": 0.5871924180537462,
+          "pose_ate_rmse": 0.008258971983326384,
+          "pose_auc_1": 53.2608695652174,
+          "pose_auc_5": 82.10144927536233,
+          "pose_auc_30": 95.41062801932368
+        },
+        {
+          "pointmaps_abs_rel": 0.03138953447341919,
+          "pointmaps_inlier_thres_103": 0.7938039898872375,
+          "depth_abs_rel": 0.026271799579262733,
+          "depth_inlier_thres_103": 0.7515495419502258,
+          "ray_dirs_err_deg": 0.5159333199262619,
+          "pose_ate_rmse": 0.01142574106137127,
+          "pose_auc_1": 42.7536231884058,
+          "pose_auc_5": 67.97101449275361,
+          "pose_auc_30": 92.5
+        },
+        {
+          "pointmaps_abs_rel": 0.02577144466340542,
+          "pointmaps_inlier_thres_103": 0.8636519312858582,
+          "depth_abs_rel": 0.00987411942332983,
+          "depth_inlier_thres_103": 0.9681212306022644,
+          "ray_dirs_err_deg": 0.5386650264263153,
+          "pose_ate_rmse": 0.006805303845448144,
+          "pose_auc_1": 47.82608695652174,
+          "pose_auc_5": 84.92753623188406,
+          "pose_auc_30": 97.35507246376814
+        },
+        {
+          "pointmaps_abs_rel": 0.02823399007320404,
+          "pointmaps_inlier_thres_103": 0.8525766730308533,
+          "depth_abs_rel": 0.009214597754180431,
+          "depth_inlier_thres_103": 0.9750771522521973,
+          "ray_dirs_err_deg": 0.5030410140752792,
+          "pose_ate_rmse": 0.010635950788072522,
+          "pose_auc_1": 24.637681159420293,
+          "pose_auc_5": 76.8840579710145,
+          "pose_auc_30": 95.67632850241546
+        },
+        {
+          "pointmaps_abs_rel": 0.026177972555160522,
+          "pointmaps_inlier_thres_103": 0.9327180981636047,
+          "depth_abs_rel": 0.01649097539484501,
+          "depth_inlier_thres_103": 0.8673194050788879,
+          "ray_dirs_err_deg": 0.6303219298521677,
+          "pose_ate_rmse": 0.009341155523642843,
+          "pose_auc_1": 34.05797101449276,
+          "pose_auc_5": 74.1304347826087,
+          "pose_auc_30": 93.71980676328505
+        },
+        {
+          "pointmaps_abs_rel": 0.01937517151236534,
+          "pointmaps_inlier_thres_103": 0.9429427981376648,
+          "depth_abs_rel": 0.011656307615339756,
+          "depth_inlier_thres_103": 0.9625263214111328,
+          "ray_dirs_err_deg": 0.5225000170369943,
+          "pose_ate_rmse": 0.00467088196091362,
+          "pose_auc_1": 83.69565217391305,
+          "pose_auc_5": 94.34782608695652,
+          "pose_auc_30": 98.96135265700484
+        },
+        {
+          "pointmaps_abs_rel": 0.03683246299624443,
+          "pointmaps_inlier_thres_103": 0.6757424473762512,
+          "depth_abs_rel": 0.02647351659834385,
+          "depth_inlier_thres_103": 0.6809694766998291,
+          "ray_dirs_err_deg": 1.0225384421646595,
+          "pose_ate_rmse": 0.016916179513501297,
+          "pose_auc_1": 22.10144927536232,
+          "pose_auc_5": 67.10144927536231,
+          "pose_auc_30": 93.743961352657
+        },
+        {
+          "pointmaps_abs_rel": 0.0223225187510252,
+          "pointmaps_inlier_thres_103": 0.9538313746452332,
+          "depth_abs_rel": 0.013371170498430729,
+          "depth_inlier_thres_103": 0.9532840847969055,
+          "ray_dirs_err_deg": 0.6657369857033094,
+          "pose_ate_rmse": 0.007762414859621525,
+          "pose_auc_1": 53.985507246376805,
+          "pose_auc_5": 86.81159420289853,
+          "pose_auc_30": 97.71739130434781
+        }
+      ],
+      "mean": {
+        "pointmaps_abs_rel": 0.026375569589436054,
+        "pointmaps_inlier_thres_103": 0.8782592594623566,
+        "depth_abs_rel": 0.016217172238975765,
+        "depth_inlier_thres_103": 0.8702526211738586,
+        "ray_dirs_err_deg": 0.6271027733882268,
+        "pose_ate_rmse": 0.00971815438563994,
+        "pose_auc_1": 39.673913043478265,
+        "pose_auc_5": 74.06521739130433,
+        "pose_auc_30": 94.27536231884059
+      }
+    },
+    "32": {
+      "sets": 6,
+      "rows": [
+        {
+          "pointmaps_abs_rel": 0.02079297974705696,
+          "pointmaps_inlier_thres_103": 0.9545376300811768,
+          "depth_abs_rel": 0.017629573121666908,
+          "depth_inlier_thres_103": 0.8242853879928589,
+          "ray_dirs_err_deg": 0.5628702030517161,
+          "pose_ate_rmse": 0.01017879422471942,
+          "pose_auc_1": 22.782258064516128,
+          "pose_auc_5": 63.064516129032256,
+          "pose_auc_30": 92.81586021505376
+        },
+        {
+          "pointmaps_abs_rel": 0.027231302112340927,
+          "pointmaps_inlier_thres_103": 0.9307125806808472,
+          "depth_abs_rel": 0.01599954627454281,
+          "depth_inlier_thres_103": 0.8726563453674316,
+          "ray_dirs_err_deg": 0.6058380380272865,
+          "pose_ate_rmse": 0.00895530701641745,
+          "pose_auc_1": 33.66935483870967,
+          "pose_auc_5": 75.64516129032258,
+          "pose_auc_30": 94.23387096774198
+        },
+        {
+          "pointmaps_abs_rel": 0.03131800517439842,
+          "pointmaps_inlier_thres_103": 0.8376983404159546,
+          "depth_abs_rel": 0.022023428231477737,
+          "depth_inlier_thres_103": 0.7585225105285645,
+          "ray_dirs_err_deg": 0.8570613642223179,
+          "pose_ate_rmse": 0.013667300056526967,
+          "pose_auc_1": 41.12903225806452,
+          "pose_auc_5": 72.82258064516128,
+          "pose_auc_30": 94.47580645161294
+        },
+        {
+          "pointmaps_abs_rel": 0.03333480656147003,
+          "pointmaps_inlier_thres_103": 0.764327883720398,
+          "depth_abs_rel": 0.029955394566059113,
+          "depth_inlier_thres_103": 0.6688807010650635,
+          "ray_dirs_err_deg": 0.4901265799999237,
+          "pose_ate_rmse": 0.01026006626210069,
+          "pose_auc_1": 38.50806451612903,
+          "pose_auc_5": 73.66935483870968,
+          "pose_auc_30": 94.57661290322582
+        },
+        {
+          "pointmaps_abs_rel": 0.020904291421175003,
+          "pointmaps_inlier_thres_103": 0.959808349609375,
+          "depth_abs_rel": 0.011819273233413696,
+          "depth_inlier_thres_103": 0.955303966999054,
+          "ray_dirs_err_deg": 0.6933328006416559,
+          "pose_ate_rmse": 0.006619844118978978,
+          "pose_auc_1": 57.66129032258065,
+          "pose_auc_5": 86.97580645161291,
+          "pose_auc_30": 97.70833333333336
+        },
+        {
+          "pointmaps_abs_rel": 0.01750391349196434,
+          "pointmaps_inlier_thres_103": 0.9648057818412781,
+          "depth_abs_rel": 0.014791295863687992,
+          "depth_inlier_thres_103": 0.9182999134063721,
+          "ray_dirs_err_deg": 0.6118634836748242,
+          "pose_ate_rmse": 0.007712083774983248,
+          "pose_auc_1": 58.87096774193549,
+          "pose_auc_5": 84.75806451612904,
+          "pose_auc_30": 96.43145161290325
+        }
+      ],
+      "mean": {
+        "pointmaps_abs_rel": 0.02518088308473428,
+        "pointmaps_inlier_thres_103": 0.9019817610581716,
+        "depth_abs_rel": 0.018703085215141375,
+        "depth_inlier_thres_103": 0.8329914708932241,
+        "ray_dirs_err_deg": 0.6368487449362874,
+        "pose_ate_rmse": 0.009565565908954457,
+        "pose_auc_1": 42.10349462365591,
+        "pose_auc_5": 76.15591397849462,
+        "pose_auc_30": 95.0403225806452
+      }
+    }
+  }
+}

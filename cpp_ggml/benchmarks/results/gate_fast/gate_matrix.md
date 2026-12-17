@@ -1,14 +1,14 @@
 # LoopMap ggml gate matrix
 
-run: 2026-12-16T21:32:00+08:00
+run: 2026-12-17T22:29:35+08:00
 profile: fast (LOOPMAP_GATE_FAST=1)
 geometry: S=2, 336x512; modes: fixed (K=4, cutoff 0),
 adaptive (default rule, max 8), firing (cutoff 0.5).
 
 binaries:
-- cpu: `c0c33d4d970111ee73a6ee1d2c989afd02f904297d4b52b402631231a44ba8f9`
-- cuda: `c0201dc6bacdf35996c2de00b746213e9a16fe307925a99caa04fb1eb84543cd`
-- vulkan: `f0aa02af032b893e3477970db713c5fe13beb63cef3979bb2d62abb0c887cbaa`
+- cpu: `23603af94f1faa02d2326c9c7e013e6a695c09b92fcacc83f8cee88e1f0e15ba`
+- cuda: `ce6dacd47afbba1edb917c502a97270d3e7b072b0c39f27a09fe4d268ae1fa68`
+- vulkan: `b269f4503ad9bd8b23c3a7def0fdcec13290df88300d48415025fc1e28253267`
 
 | backend | tier | mode | result |
 |---|---|---|---|

@@ -33,7 +33,7 @@
     },
     {
       "metric": "signals",
-      "max_rel": "2.842e-03",
+      "max_rel": "2.841e-03",
       "detail": "mean 1.620e-03",
       "tol": "<=1.0e-02",
       "ok": true

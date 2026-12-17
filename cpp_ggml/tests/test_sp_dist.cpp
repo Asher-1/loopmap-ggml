@@ -8,6 +8,9 @@
 // - multi_process_matches_in_process_sp: two processes (rank 0 + one spawned
 //   worker) reproduce the in-process sequence-parallel pass outputs, decode
 //   pass, stopping signals and K_stop.
+// - sparse_resume_matches_in_process_sp: accelerated sparse attention keeps
+//   its per-rank k-means centroids across a save/load + run_dist resume; the
+//   resumed final pass matches an uninterrupted in-process sparse SP run.
 //
 // Usage: test_sp_dist <gguf> <frames.bin> <S> <H> <W> [device]
 //   device defaults to cpu; pass cpu/cuda/vulkan for the in-process reference
@@ -77,17 +80,28 @@ std::string self_exe() {
     return std::string(buf);
 }
 
-loopmap::RuntimeOptions base_opts() {
+loopmap::RuntimeOptions base_opts(bool sparse = false) {
     loopmap::RuntimeOptions ro;
     ro.max_steps = 3;
     ro.cutoff = 0.0f;
     ro.patience = 1;
     ro.f32_accuracy = true;
+    if (sparse) {
+        ro.memory_efficient = true;
+        ro.chunk_tokens = 4;
+        ro.accelerated = true;
+        ro.accelerate_preset = "sparse";
+        ro.dense_token_threshold = 0;
+        ro.sparse_budget = 0.5f;
+        ro.min_sampled_keys = 2;
+        ro.warm_start_kmeans = true;
+        ro.accelerate_seed = 31;
+    }
     return ro;
 }
 
 int worker_main(int argc, char** argv) {
-    // --worker rank world port gguf S H W device
+    // --worker rank world port gguf S H W device [sparse]
     if (argc < 10) return 2;
     const int rank = atoi(argv[2]);
     const int world = atoi(argv[3]);
@@ -95,6 +109,7 @@ int worker_main(int argc, char** argv) {
     const std::string gguf = argv[5];
     const int S = atoi(argv[6]), H = atoi(argv[7]), W = atoi(argv[8]);
     const std::string device = argv[9];
+    const bool sparse = argc >= 11 && std::strcmp(argv[10], "sparse") == 0;
     auto comm = loopmap::SpComm::connect_worker((uint16_t)port, rank, world);
     if (!comm) return 1;
     auto model = loopmap::load_gguf(gguf);
@@ -113,11 +128,19 @@ int worker_main(int argc, char** argv) {
     sp.offset = off;
     sp.view_counts = counts;
     sp.comm = comm.get();
-    loopmap::LoopMapRuntime rt(*model, be, S, H, W, base_opts(), sp);
+    loopmap::RuntimeOptions opts = base_opts(sparse);
+    if (sparse) opts.max_steps = 2;
+    loopmap::LoopMapRuntime rt(*model, be, S, H, W, opts, sp);
     if (!rt.valid()) return 1;
     if (!comm->worker_send_status(1)) return 1;
     loopmap::LoopMapOutputs out;
     if (!rt.run_rank(nullptr, nullptr, out)) return 1;
+    if (sparse) {
+        // Second protocol run: rank 0 resumes after pass 2 and asks for pass 4.
+        rt.set_max_steps(4);
+        loopmap::LoopMapOutputs resumed;
+        if (!rt.run_rank(nullptr, nullptr, resumed)) return 1;
+    }
     return 0;
 }
 
@@ -250,6 +273,117 @@ int main(int argc, char** argv) {
         printf("multi-process: missing decoded pass\n");
     }
     CHECK(ds < 1e-5f);
+
+    // ---- accelerated sparse resume across processes + state file ----
+    // Reference: an uninterrupted in-process sparse SP run over the same
+    // view split. The multi-process run is stopped after pass 2, its state is
+    // written/read through the v2 LoopState codec (centroid sessions
+    // included), then resumed to pass 4. Both ranks must restore their own
+    // centroids, so the resumed final pass has to match the full run.
+    {
+        loopmap::RuntimeOptions full_opts = base_opts(true);
+        full_opts.max_steps = 4;
+        full_opts.sequence_parallel = 2;
+        loopmap::LoopMapOutputs full;
+        {
+            loopmap::LoopMapRuntime rt(*model, be, S, H, W, full_opts);
+            CHECK(rt.valid());
+            CHECK(rt.run(frames.data(), full));
+        }
+        printf("in-process sparse sp: K_stop=%d executed=%d signals=%zu\n",
+               full.stop_step, full.executed_steps, full.signals.size());
+
+        uint16_t port = 0;
+        const int listen_fd = loopmap::SpComm::create_listener(&port);
+        CHECK(listen_fd >= 0);
+        if (listen_fd >= 0) {
+            const std::string exe = self_exe();
+            CHECK(!exe.empty());
+            std::vector<std::string> wargs = {
+                exe, "--worker", "1", "2", std::to_string((int)port),
+                gguf, std::to_string(S), std::to_string(H),
+                std::to_string(W), device, "sparse"};
+            std::vector<char*> av;
+            for (const auto& a : wargs)
+                av.push_back(const_cast<char*>(a.c_str()));
+            av.push_back(nullptr);
+            pid_t pid = -1;
+            const int rc = posix_spawn(&pid, exe.c_str(), nullptr, nullptr,
+                                       av.data(), environ);
+            CHECK(rc == 0);
+            if (rc == 0) {
+                auto comm = loopmap::SpComm::accept_workers(listen_fd, 2);
+                CHECK(comm != nullptr);
+                if (comm) {
+                    std::vector<int> counts;
+                    CHECK(loopmap::sp_split_views(S, 2, counts));
+                    loopmap::SpRankConfig sp;
+                    sp.rank = 0;
+                    sp.world_size = 2;
+                    sp.global_views = S;
+                    sp.offset = 0;
+                    sp.view_counts = counts;
+                    sp.comm = comm.get();
+                    loopmap::RuntimeOptions opts = base_opts(true);
+                    opts.max_steps = 2;
+                    loopmap::LoopMapRuntime rt(*model, be, S, H, W, opts,
+                                               sp);
+                    CHECK(rt.valid());
+                    std::vector<int32_t> statuses;
+                    CHECK(comm->root_recv_statuses(statuses) &&
+                          statuses[1] == 1);
+                    loopmap::LoopMapState st;
+                    loopmap::LoopMapOutputs first;
+                    CHECK(rt.run_rank(frames.data(), &st, first));
+                    CHECK(st.sparse_sessions.size() == 2);
+                    bool any_centroids = false;
+                    for (const auto& sess : st.sparse_sessions)
+                        for (const auto& c : sess.centroids)
+                            any_centroids = any_centroids || !c.empty();
+                    CHECK(any_centroids);
+                    const std::string tmp =
+                        "/tmp/loopmap_sparse_resume_dist_" +
+                        std::to_string((int)getpid()) + ".state";
+                    CHECK(loopmap::save_loopmap_state(st, tmp));
+                    loopmap::LoopMapState loaded;
+                    CHECK(loopmap::load_loopmap_state(tmp, loaded));
+                    unlink(tmp.c_str());
+                    CHECK(loaded.sparse_sessions.size() == 2);
+                    rt.set_max_steps(4);
+                    loopmap::LoopMapOutputs resumed;
+                    const bool ok = rt.run_rank(nullptr, &loaded, resumed);
+                    CHECK(ok);
+                    if (ok) {
+                        const loopmap::LoopMapPass* fp = full.primary();
+                        const loopmap::LoopMapPass* rr = resumed.primary();
+                        CHECK(fp != nullptr && rr != nullptr);
+                        if (fp && rr) {
+                            const float dp =
+                                max_abs_diff(fp->pose_enc, rr->pose_enc);
+                            const float dd =
+                                max_abs_diff(fp->depth, rr->depth);
+                            const float dpt =
+                                max_abs_diff(fp->points, rr->points);
+                            const float dss =
+                                max_abs_diff(full.signals, resumed.signals);
+                            printf("sparse resume dist: pose %.3e depth %.3e "
+                                   "points %.3e signals %.3e sessions=%zu\n",
+                                   (double)dp, (double)dd, (double)dpt,
+                                   (double)dss, loaded.sparse_sessions.size());
+                            CHECK(dp < 1e-5f);
+                            CHECK(dd < 1e-5f);
+                            CHECK(dpt < 1e-5f);
+                            CHECK(dss < 1e-5f);
+                        }
+                    }
+                    comm->close();
+                }
+                int wstatus = 0;
+                waitpid(pid, &wstatus, 0);
+                CHECK(WIFEXITED(wstatus) && WEXITSTATUS(wstatus) == 0);
+            }
+        }
+    }
 
     if (g_failures) {
         printf("FAILED: %d check(s)\n", g_failures);

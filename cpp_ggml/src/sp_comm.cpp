@@ -349,4 +349,46 @@ bool SpComm::allreduce_sum2(const float in[2], float out[2]) {
     return read_all(fds_[0], out, 2 * sizeof(float));
 }
 
+// Variable-length blob helpers. A uint64 byte count prefixes each payload; a
+// 4 GiB cap catches a desynchronised peer instead of allocating its garbage.
+bool SpComm::send_blob_root_to_rank(int rank, const void* data, size_t bytes) {
+    if (!root_ || rank <= 0 || rank >= size_) return false;
+    const uint64_t n = (uint64_t)bytes;
+    if (!write_all(fds_[rank], &n, sizeof(n))) return false;
+    return bytes == 0 || write_all(fds_[rank], data, bytes);
+}
+
+bool SpComm::recv_blob_from_root(std::vector<char>& out) {
+    if (root_) return false;
+    uint64_t n = 0;
+    if (!read_all(fds_[0], &n, sizeof(n))) return false;
+    if (n > (uint64_t{1} << 32)) {
+        log_error("sp_comm: sparse session blob too large (%llu bytes)",
+                  (unsigned long long)n);
+        return false;
+    }
+    out.resize((size_t)n);
+    return n == 0 || read_all(fds_[0], out.data(), (size_t)n);
+}
+
+bool SpComm::send_blob_to_root(const void* data, size_t bytes) {
+    if (root_) return false;
+    const uint64_t n = (uint64_t)bytes;
+    if (!write_all(fds_[0], &n, sizeof(n))) return false;
+    return bytes == 0 || write_all(fds_[0], data, bytes);
+}
+
+bool SpComm::recv_blob_from_rank(int rank, std::vector<char>& out) {
+    if (!root_ || rank <= 0 || rank >= size_) return false;
+    uint64_t n = 0;
+    if (!read_all(fds_[rank], &n, sizeof(n))) return false;
+    if (n > (uint64_t{1} << 32)) {
+        log_error("sp_comm: sparse session blob too large (%llu bytes)",
+                  (unsigned long long)n);
+        return false;
+    }
+    out.resize((size_t)n);
+    return n == 0 || read_all(fds_[rank], out.data(), (size_t)n);
+}
+
 }  // namespace loopmap

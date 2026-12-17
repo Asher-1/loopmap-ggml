@@ -1,6 +1,11 @@
 #!/usr/bin/env python3
 """Official MapAnything ETH3D dense-n-view benchmark, both runtimes, LoopMap.
 
+Note: this 130-set 2-view legacy harness is kept as a utility only (shared
+prediction/metric helpers and optional parity audits); its result tables were
+removed. Headline model-quality accuracy is measured on the TDX-style ETH3D
+multi-view protocols (`bench_tdx_eth3d.py`, `bench_multiview_fleet.py`).
+
 Walks the OFFICIAL path, not a reimplementation:
 
   - dataset:  mapanything_min.eth3d.ETH3DWAI with the official test
@@ -70,46 +75,28 @@ METRICS = [
     "ray_dirs_err_deg",
     "pose_ate_rmse",
     "pose_auc_5",
+    # extension columns (not part of the official 8, reported for diagnostics
+    # and for the fleet chart parity with the MultiViewRecon benchmark):
+    # mean relative rotation / camera-center error in view0's frame, and the
+    # rotation AUC@30 counterpart — computed exactly like MultiViewRecon's
+    # bench_official_eth3d.py (rot_err_deg = rr.mean(), center_err =
+    # tt.mean(), rot_auc_30 = calculate_auc_np(..., 30)[0] * 100)
+    "rot_err_deg",
+    "center_err",
+    "rot_auc_30",
 ]
 
 
 def mat_to_quat(R: torch.Tensor) -> torch.Tensor:
-    """Rotation matrices (..., 3, 3) -> quaternions (..., 4) in (x, y, z, w),
-    the inverse of loopmap.utils.camera.quat_to_mat."""
-    m = R
-    trace = m[..., 0, 0] + m[..., 1, 1] + m[..., 2, 2]
-    q = torch.zeros(m.shape[:-2] + (4,), dtype=m.dtype, device=m.device)
-    # branch-free enough for the benchmark: use the largest-diagonal branch
-    w = torch.sqrt(torch.clamp(1.0 + trace, min=1e-12)) / 2.0
-    x = (
-        torch.sqrt(
-            torch.clamp(
-                1.0 + m[..., 0, 0] - m[..., 1, 1] - m[..., 2, 2], min=1e-12
-            )
-        )
-        / 2.0
-    )
-    y = (
-        torch.sqrt(
-            torch.clamp(
-                1.0 - m[..., 0, 0] + m[..., 1, 1] - m[..., 2, 2], min=1e-12
-            )
-        )
-        / 2.0
-    )
-    z = (
-        torch.sqrt(
-            torch.clamp(
-                1.0 - m[..., 0, 0] - m[..., 1, 1] + m[..., 2, 2], min=1e-12
-            )
-        )
-        / 2.0
-    )
-    q[..., 0] = x * torch.sign(m[..., 2, 1] - m[..., 1, 2] + 1e-20)
-    q[..., 1] = y * torch.sign(m[..., 0, 2] - m[..., 2, 0] + 1e-20)
-    q[..., 2] = z * torch.sign(m[..., 1, 0] - m[..., 0, 1] + 1e-20)
-    q[..., 3] = w
-    return q / q.norm(dim=-1, keepdim=True).clamp_min(1e-12)
+    """Rotation matrices (..., 3, 3) -> quaternions (..., 4) in (x, y, z, w).
+
+    Uses the same branch-selecting PyTorch3D conversion as the MapAnything /
+    VGGT-Omega helpers. A trace-only sqrt formula is inaccurate near 180-degree
+    rotations (w = 0), where the sign of the quaternion axis is lost.
+    """
+    from mapanything_min.metrics import mat_to_quat as _impl
+
+    return _impl(R)
 
 
 def make_dataset(args):
@@ -220,7 +207,9 @@ class LoopMapTorchWrapper:
                 MemoryEfficientInference,
             )
 
-            self.model.memory_efficient_inference = MemoryEfficientInference()
+            self.model.memory_efficient_inference = MemoryEfficientInference(
+                quantize_weights=False
+            )
         if f32:
 
             class _NoAutocast:
@@ -295,8 +284,11 @@ def cpp_predictions(views, args):
             args, "torch_tf32", False
         ):
             cmd += ["--cuda-tf32"]
+        cmd += ["--accelerate", "off", "--no-quantize-weights"]
         if getattr(args, "cpp_memory_efficient", False):
-            cmd += ["--memory-efficient"]
+            cmd += ["--memory-efficient", "on"]
+        else:
+            cmd += ["--memory-efficient", "off"]
         proc = subprocess.run(
             cmd,
             capture_output=True,
@@ -566,6 +558,12 @@ def main() -> None:
                 )[0]
                 * 100.0
             )
+            auc30 = (
+                calculate_auc_np(
+                    rr.cpu().numpy(), tt.cpu().numpy(), max_threshold=30
+                )[0]
+                * 100.0
+            )
             for m in (
                 "pointmaps_abs_rel",
                 "pointmaps_inlier_thres_103",
@@ -576,7 +574,11 @@ def main() -> None:
                 agg[src][m].append(float(np.mean(vals[m])))
             agg[src]["pose_ate_rmse"].append(float(ate))
             agg[src]["pose_auc_5"].append(float(auc5))
+            agg[src]["rot_err_deg"].append(float(rr.mean().cpu()))
+            agg[src]["center_err"].append(float(tt.mean().cpu()))
+            agg[src]["rot_auc_30"].append(float(auc30))
             row[f"auc5_{src}"] = float(auc5)
+            row[f"rot_err_{src}"] = float(rr.mean().cpu())
         per_set.append(row)
         if (it + 1) % 10 == 0:
             print(f"  {it + 1}/{len(loader)} sets")
@@ -611,37 +613,51 @@ def main() -> None:
             f"\nK_stop per set: {s0} mean {np.mean(stops[s0]):.3f} "
             f"({min(stops[s0])}-{max(stops[s0])}).\n"
         )
-    prov = (
-        "\nProvenance: torch weights = "
-        + (args.torch_tier_gguf or "f32 checkpoint")
-        + "; torch precision = bf16 autocast, TF32 "
-        + ("on" if args.torch_tf32 else "off")
-        + f"; cpp = {args.gguf} on {args.device}, profile = "
-        + ("fast (--no-f32-accuracy)" if args.cpp_fast else "parity")
-        + ".\n"
+    torch_prec = "none (f32)" if args.torch_f32 else "bf16 autocast"
+    prov_parts = []
+    if not args.skip_torch:
+        prov_parts.append(
+            "torch weights = "
+            + (args.torch_tier_gguf or "f32 checkpoint")
+            + f"; torch precision = {torch_prec}, TF32 "
+            + ("on" if args.torch_tf32 else "off")
+        )
+    if not args.skip_cpp:
+        prov_parts.append(
+            f"cpp = {args.gguf} on {args.device}, profile = "
+            + ("fast (--no-f32-accuracy)" if args.cpp_fast else "parity")
+        )
+    prov = "\nProvenance: " + "; ".join(prov_parts) + ".\n"
+    has_diff = len(sources) == 2
+    header = (
+        "| metric | "
+        + " | ".join(sources)
+        + (" | |diff| |" if has_diff else " |")
     )
+    sep = "|" + "---|" * (len(sources) + 1 + int(has_diff))
+    md_rows = []
+    for m in METRICS:
+        cells = [
+            "N/A" if summary[s][m] is None else f"{summary[s][m]:.6f}"
+            for s in sources
+        ]
+        if has_diff:
+            cells.append(
+                f"{abs(summary['torch'][m] - summary['cpp'][m]):.6f}"
+                if summary["torch"][m] is not None
+                and summary["cpp"][m] is not None
+                else "N/A"
+            )
+        md_rows.append(f"| {m} | " + " | ".join(cells) + " |")
     out.write_text(
         "# LoopMap — official ETH3D dense-n-view benchmark\n\n"
         f"{len(loader)} sets x {args.num_views} views, {args.resolution}, "
         "seed 777 (official random-walk covisibility sampling).\n\n"
-        "| metric | torch | cpp | |diff| |\n|---|---|---|---|\n"
-        + "\n".join(
-            f"| {m} | "
-            + " | ".join(
-                ("N/A" if summary[s][m] is None else f"{summary[s][m]:.6f}")
-                for s in sources
-            )
-            + " | "
-            + (
-                f"{abs(summary['torch'][m] - summary['cpp'][m]):.6f}"
-                if len(sources) == 2
-                and summary["torch"][m] is not None
-                and summary["cpp"][m] is not None
-                else "N/A"
-            )
-            + " |"
-            for m in METRICS
-        )
+        + header
+        + "\n"
+        + sep
+        + "\n"
+        + "\n".join(md_rows)
         + "\n"
         + stop_txt
         + prov

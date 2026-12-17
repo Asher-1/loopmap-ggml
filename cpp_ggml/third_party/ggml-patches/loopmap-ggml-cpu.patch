@@ -1,25 +1,3 @@
-loopmap ggml patch rollup: CPU backend
-======================================
-
-Regenerated as ONE `git diff HEAD -- src/ggml-cpu/` against pristine ggml
-v1.2.0 (4b326040f9303c302abf1ab9703261be2286b167). Applying this single file
-is byte-identical to applying the former per-lever patches in ascending order
-(verified by scripts/verify_ggml_patch_stack.sh: pristine export + replay ==
-live worktree, reverse-apply returns to pristine).
-
-Subsumed per-lever patches and their same-binary control arms:
-
-    0007-ggml-cpu-im2col-row-split.patch          LOOPMAP_NO_CPU_IM2COL_ROWSPLIT
-    0008-ggml-cpu-perf-logger.patch               LOOPMAP_CPU_PERF_LOGGER
-                                                 LOOPMAP_CPU_PERF_MAX
-
-Every control arm above is still read from the source, so the per-lever
-same-binary A/B in scripts/bench_patches.py is unaffected by the rollup: the
-knobs live in the code, not in the file layout. The former per-lever files
-were folded into this rollup and removed from the tree.
-
-Per-lever semantics, bit-exactness and measured gains:
-benchmarks/results/patches.md
 diff --git a/src/ggml-cpu/ggml-cpu.c b/src/ggml-cpu/ggml-cpu.c
 index 56943f0..60c3881 100644
 --- a/src/ggml-cpu/ggml-cpu.c

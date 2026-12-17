@@ -144,6 +144,11 @@ def run_arm(
         str(warmup),
         "--repeats",
         str(repeats),
+        "--accelerate",
+        "off",
+        "--memory-efficient",
+        "off",
+        "--no-quantize-weights",
     ] + extra
     proc = subprocess.run(
         cmd,

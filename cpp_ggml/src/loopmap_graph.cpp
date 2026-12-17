@@ -28,6 +28,7 @@
 #include "camera.hpp"
 #include "graph_builder.hpp"
 #include "sp_comm.hpp"
+#include "sparse_attn.hpp"
 
 #include "ggml.h"
 #include "ggml-alloc.h"
@@ -127,8 +128,17 @@ ggml_tensor* exact_attention_core(ggml_context* ctx, ggml_tensor* q,
     // over the env-wide GGML_CUDA_CUBLAS_COMPUTE_TYPE=f16 override (merged
     // patch), so these two GEMMs run the F32 cuBLAS path on the fast profile.
     ggml_prec_set_acc(scores, GGML_PREC_F32);
-    scores = ggml_scale(ctx, scores, scale);
-    scores = ggml_soft_max(ctx, scores);              // normalize along keys
+    // Fold the attention scale into the softmax op (no separate F32 scale
+    // pass over the Tq*Tk*heads score tensor). The CUDA softmax kernel
+    // multiplies x[col] by scale in the same FP32 multiply before max/exp,
+    // so the result stays bit-identical to scale-then-softmax.
+    // LOOPMAP_NO_SM_FUSE is the same-binary A/B control arm.
+    if (getenv("LOOPMAP_NO_SM_FUSE") != nullptr) {
+        scores = ggml_scale(ctx, scores, scale);
+        scores = ggml_soft_max(ctx, scores);
+    } else {
+        scores = ggml_soft_max_ext(ctx, scores, nullptr, scale, 0.0f);
+    }
     ggml_tensor* vt = ggml_cont(ctx, ggml_transpose(ctx, vf));  // {Tk, dh, m}
     ggml_tensor* o = ggml_mul_mat(ctx, vt, scores);   // {dh, Tq, nh*B}
     ggml_prec_set_acc(o, GGML_PREC_F32);
@@ -285,6 +295,123 @@ void build_dpt_uv_embed(int Hp, int Wp, int oc, std::vector<float>& out) {
     }
 }
 
+// W8A16 trunk weight filter (loopmap.models.weight_quantization):
+// per-channel symmetric int8 storage for the nn.Linear weights inside
+// image_encoder (bb.blocks.*) and aggregator (agg.frame.*, agg.inter.*),
+// keeping patch_embed, token_fusion, camera_head, dense_head, norms and
+// special tokens in full precision. The converter splits qkv into q/k/v and
+// folds LinearKMaskedBias masks, so the exact linear weight suffixes are
+// q/k/v/proj/fc1/fc2; qkv is accepted too for an unsplit export.
+bool is_w8a16_weight_name(const std::string& name) {
+    static const char* kPrefixes[] = {"bb.blocks.", "agg.frame.", "agg.inter."};
+    bool prefix = false;
+    for (const char* p : kPrefixes) {
+        if (name.rfind(p, 0) == 0) {
+            prefix = true;
+            break;
+        }
+    }
+    if (!prefix) return false;
+    static const char* kSuffixes[] = {
+        ".attn.q.weight",   ".attn.k.weight",  ".attn.v.weight",
+        ".attn.qkv.weight", ".attn.proj.weight",
+        ".mlp.fc1.weight",  ".mlp.fc2.weight"};
+    for (const char* s : kSuffixes) {
+        const size_t n = strlen(s);
+        if (name.size() > n && name.compare(name.size() - n, n, s) == 0)
+            return true;
+    }
+    return false;
+}
+
+// Quantize one row of `n` weights to per-channel symmetric INT8 (scale in
+// fp32). Mirrors quantize_linear_module_w8a16:
+//   absmax = max(|w|).clamp_min(1e-8)
+//   scale  = absmax / 127
+//   q      = round(w * (127 / absmax)).clamp(-127, 127)
+// std::nearbyintf uses the default round-to-nearest-even mode, matching
+// torch.round.
+void w8a16_quant_row(const float* src, int64_t n, int8_t* q, float* scale) {
+    float absmax = 0.0f;
+    for (int64_t i = 0; i < n; i++) {
+        const float a = std::fabs(src[i]);
+        if (a > absmax) absmax = a;
+    }
+    absmax = std::max(absmax, 1e-8f);
+    *scale = absmax / 127.0f;
+    const float inv = 127.0f / absmax;
+    for (int64_t i = 0; i < n; i++) {
+        float v = std::nearbyintf(src[i] * inv);
+        if (v > 127.0f) v = 127.0f;
+        if (v < -127.0f) v = -127.0f;
+        q[i] = (int8_t)v;
+    }
+}
+
+// Dequantized form used by the staging-time fallback (f32_accuracy parity and
+// non-GPU/backend A/B arms): q * scale, matching upstream _dequantize_int8_rows.
+void w8a16_dequant_row(const float* src, int64_t n, float* dst) {
+    std::vector<int8_t> q((size_t)n);
+    float scale = 0.0f;
+    w8a16_quant_row(src, n, q.data(), &scale);
+    for (int64_t i = 0; i < n; i++) dst[i] = (float)q[(size_t)i] * scale;
+}
+
+// Portable (same-host) blob codec for the accelerated sparse session. It is
+// the payload of the multi-process rank exchange and mirrors the v2 LoopState
+// field layout: step, per-layer centroid count, then fp32 centroids.
+void blob_append(std::vector<char>& out, const void* p, size_t n) {
+    const char* c = (const char*)p;
+    out.insert(out.end(), c, c + n);
+}
+
+bool blob_read(const std::vector<char>& in, size_t* off, void* p, size_t n) {
+    if (*off > in.size() || n > in.size() - *off) return false;
+    memcpy(p, in.data() + *off, n);
+    *off += n;
+    return true;
+}
+
+std::vector<char> serialize_sparse_session(const SparseSessionState& s) {
+    std::vector<char> out;
+    const int32_t step = s.step;
+    const uint32_t n_layers = (uint32_t)s.centroids.size();
+    blob_append(out, &step, sizeof(step));
+    blob_append(out, &n_layers, sizeof(n_layers));
+    for (const auto& c : s.centroids) {
+        const uint64_t n = (uint64_t)c.size();
+        blob_append(out, &n, sizeof(n));
+        if (n) blob_append(out, c.data(), (size_t)n * sizeof(float));
+    }
+    return out;
+}
+
+bool deserialize_sparse_session(const std::vector<char>& in,
+                                SparseSessionState& out) {
+    size_t off = 0;
+    int32_t step = 0;
+    uint32_t n_layers = 0;
+    if (!blob_read(in, &off, &step, sizeof(step)) ||
+        !blob_read(in, &off, &n_layers, sizeof(n_layers)) ||
+        n_layers > 4096)
+        return false;
+    SparseSessionState s;
+    s.step = step;
+    s.centroids.resize(n_layers);
+    for (uint32_t l = 0; l < n_layers; l++) {
+        uint64_t n = 0;
+        if (!blob_read(in, &off, &n, sizeof(n)) || n > (uint64_t{1} << 27))
+            return false;
+        s.centroids[l].resize((size_t)n);
+        if (n && !blob_read(in, &off, s.centroids[l].data(),
+                            (size_t)n * sizeof(float)))
+            return false;
+    }
+    if (off != in.size()) return false;
+    out = std::move(s);
+    return true;
+}
+
 }  // namespace
 
 // Header exchanged at the start of a distributed sequence-parallel run
@@ -337,6 +464,21 @@ struct LoopMapRuntime::Impl : IGraphBuilder {
     ggml_context* wctx = nullptr;
     ggml_backend_buffer_t wbuf = nullptr;
     std::map<std::string, ggml_tensor*> wt;
+    // Graph-build bookkeeping for CUDA F16 linear inputs: the base MUL_MAT
+    // output of the most recent lin() and the previous block's fc2 raw output
+    // (attached as a non-semantic CPY src[2] dependency so gallocr keeps the
+    // raw buffer alive until the fused F16 write, preventing unsafe aliasing).
+    mutable ggml_tensor* last_lin_raw_ = nullptr;
+    mutable ggml_tensor* pending_fc2_raw_ = nullptr;
+    // W8A16 resident Q8_0 weights store only the exact int8 payload (block
+    // d = 1); the per-output-channel F32 scale lives in a side tensor attached
+    // through ggml_mul_mat_ext so dequantization matches the upstream F32
+    // scale instead of Q8_0's fp16 block scale.
+    std::map<std::string, ggml_tensor*> w8_scale_wt;
+    // Staging/quantization accounting (reported in LoopMapOutputs and logs).
+    size_t weights_buffer_bytes_ = 0;
+    size_t w8a16_resident_bytes_ = 0;
+    size_t w8a16_f16_bytes_ = 0;
     // non-null: wt points into this runtime's buffer (shared-weights
     // constructor); wctx/wbuf stay null so only the owner frees them
     const Impl* weights_from = nullptr;
@@ -415,6 +557,84 @@ struct LoopMapRuntime::Impl : IGraphBuilder {
     // is F32-exact too.
     bool f32_attn() const {
         return opts.f32_accuracy && be.name.rfind("CUDA", 0) == 0;
+    }
+
+    // The chunked memory-efficient graph inventory is used by both the
+    // memory-efficient schedule and the accelerated path (upstream's
+    // accelerated path runs through its own chunked schedule even when
+    // memory_efficient="off", using unchunked_memory_for_tokens).
+    //
+    // When the resolved geometry fits in ONE frame chunk and ONE query chunk
+    // and no host offload/sparse/sequence-parallel path is active, the chunked
+    // inventory is mathematically identical to the plain three-graph schedule
+    // but pays a per-layer graph-dispatch tax. Use the plain inventory for
+    // that single-tile case: it keeps the default auto schedule (balanced dense
+    // + W8A16) while removing the tax measured on S=2 336x512 gate frames.
+    bool single_tile_plain() const {
+        if (S <= 0 || Nagg <= 0 || P < 0) return false;
+        if (opts.sequence_parallel > 1 || sp_rank >= 0 || sp_size > 1)
+            return false;
+        if (!opts.memory_efficient && !opts.accelerated) return false;
+        // Same-binary A/B control: force the chunked inventory even when the
+        // geometry fits one tile.
+        if (getenv("LOOPMAP_NO_SINGLE_TILE") != nullptr) return false;
+        // Explicit camera/none retention only exists in the chunked inventory.
+        if (opts.retained_outputs == 1 || opts.retained_outputs == 2)
+            return false;
+        const long long global_tokens = (long long)S * (long long)Nagg;
+        if (opts.accelerated &&
+            (opts.dense_token_threshold == 0 ||
+             global_tokens > (long long)opts.dense_token_threshold))
+            return false;  // sampled global attention needs the ME inventory
+        if (opts.memory_efficient) {
+            if (opts.chunk_tokens > 0) {
+                const int fc = std::max(1, opts.chunk_tokens / Nagg);
+                if (fc < S) return false;                 // >1 frame chunk
+                if (global_tokens > opts.chunk_tokens) return false;  // >1 query chunk
+            }
+            if (opts.host_offload_above_patches >= 0 &&
+                (long long)S * P > opts.host_offload_above_patches)
+                return false;  // host-offloaded state needs the ME inventory
+        }
+        return true;
+    }
+
+    bool uses_chunked_schedule() const {
+        return (opts.memory_efficient || opts.accelerated) &&
+               !single_tile_plain();
+    }
+
+    // CUDA fast single-tile can feed GEMMs from F16 activations directly
+    // (norm/gelu outputs are already rounded to F16 by cuBLAS's src1
+    // conversion) and let the fused CUDA kernels write the F16 copy in the
+    // same pass. This removes ~2000 standalone F32->F16 conversion kernels
+    // per inference while keeping the exact same F16 bits entering the GEMMs.
+    // LOOPMAP_NO_CUDA_F16_LINEAR is the same-binary A/B control arm.
+    bool cuda_f16_linear() const {
+        if (be.name.rfind("CUDA", 0) != 0 || opts.f32_accuracy) return false;
+        if (getenv("LOOPMAP_NO_CUDA_F16_LINEAR") != nullptr) return false;
+        return single_tile_plain();
+    }
+
+    // CUDA fast 16F-accumulate linears (the agg. skip set) can have the GEMM
+    // write its F16 result straight into the graph tensor and leave the
+    // F16->F32 conversion to an explicit CPY node. The fused post-GEMM
+    // consumers absorb that CPY and read the F16 values directly (converting
+    // in-register), which removes both the cuBLAS dst_temp conversion kernel
+    // and the F32 intermediate traffic. If a fusion does not match, the CPY
+    // node executes normally, so the numeric result is identical either way.
+    // LOOPMAP_NO_CUDA_F16_RAW is the same-binary A/B control arm.
+    bool cuda_f16_raw_linear() const {
+        if (be.name.rfind("CUDA", 0) != 0 || opts.f32_accuracy) return false;
+        if (!f16_gemm() || f16_act()) return false;
+        if (!single_tile_plain()) return false;
+        if (getenv("LOOPMAP_NO_CUDA_F16_RAW") != nullptr) return false;
+#ifdef LOOPMAP_USE_CUDA
+        // Only devices whose current F16 cuBLAS path goes through dst_temp
+        // (Ampere/Ada/Hopper) keep the same numeric path when writing half.
+        if (ggml_backend_cuda_f16_prefers_f32_output(0)) return false;
+#endif
+        return true;
     }
 
     // Shared comma-separated GGUF-name-prefix filter; unset/empty = all,
@@ -527,7 +747,7 @@ struct LoopMapRuntime::Impl : IGraphBuilder {
     // schedule indexes in_cos_agg with a full-width view, so it keeps the
     // full table. LOOPMAP_NO_ROPE_HALF is the same-binary A/B control arm.
     bool rope_half() const {
-        if (opts.f32_accuracy || opts.memory_efficient ||
+        if (opts.f32_accuracy || uses_chunked_schedule() ||
             opts.sequence_parallel > 1)
             return false;
         if (getenv("LOOPMAP_NO_ROPE_HALF") != nullptr) return false;
@@ -546,7 +766,7 @@ struct LoopMapRuntime::Impl : IGraphBuilder {
     //   11 passes + the 24-block encoder).
     // LOOPMAP_NO_ROPE_NATIVE is the same-binary A/B control arm.
     bool rope_native() const {
-        if (opts.memory_efficient || opts.sequence_parallel > 1) return false;
+        if (uses_chunked_schedule() || opts.sequence_parallel > 1) return false;
         return getenv("LOOPMAP_NO_ROPE_NATIVE") == nullptr;
     }
 
@@ -577,6 +797,10 @@ struct LoopMapRuntime::Impl : IGraphBuilder {
     // the A/B record can be reproduced from this binary.
     bool ls_fold() const {
         if (opts.f32_accuracy) return false;
+        // W8A16 quantizes the trunk weights per output channel; keep the
+        // upstream (unfolded) algebra so quantized weights are not rescaled
+        // and rounded a second time.
+        if (opts.quantize_weights) return false;
         if (getenv("LOOPMAP_NO_LS_FOLD") != nullptr) return false;
         if (be.name.rfind("CUDA", 0) == 0)
             return getenv("LOOPMAP_CUDA_LS_FOLD") != nullptr;
@@ -587,6 +811,11 @@ struct LoopMapRuntime::Impl : IGraphBuilder {
     // stage_weights). LOOPMAP_NO_QKV_FUSION is the same-binary A/B control arm.
     bool qkv_fusion() const {
         if (opts.f32_accuracy) return false;
+        // The chunked inventory's global block projects K/V and Q in separate
+        // phases and therefore needs the three split tensors anyway. Building
+        // the fused copy there would stage the W8A16 trunk twice (measured: the
+        // fused QKV copy alone is ~0.7 GB on loopmap-f16), with no GEMM reuse.
+        if (uses_chunked_schedule()) return false;
         if (getenv("LOOPMAP_NO_QKV_FUSION") != nullptr) return false;
         return be.name.rfind("CUDA", 0) == 0 || be.name.rfind("Vulkan", 0) == 0;
     }
@@ -616,7 +845,7 @@ struct LoopMapRuntime::Impl : IGraphBuilder {
         // The chunked / sequence-parallel schedules build their own graphs and
         // their own state, so the island is restricted to the plain refine
         // graph (their frame/global/register layers index views in F32 bytes).
-        if (!f16_act() || opts.memory_efficient || opts.sequence_parallel > 1)
+        if (!f16_act() || uses_chunked_schedule() || opts.sequence_parallel > 1)
             return GGML_TYPE_F32;
         return GGML_TYPE_F16;
     }
@@ -776,7 +1005,16 @@ struct LoopMapRuntime::Impl : IGraphBuilder {
         // querysplat q8_0 tier, vs none on Vulkan (integer-dot off) where only
         // the weight is rounded. The cast is a gallocr-reused graph temp.
         ggml_tensor* w32 = w_;
+        const ggml_tensor * prev_lin_raw = last_lin_raw_;
+        const bool w8a16_q8 =
+            opts.quantize_weights && w_->type == GGML_TYPE_Q8_0 &&
+            is_w8a16_weight_name(w_->name);
         if (w_->type == GGML_TYPE_F16 && be.name == "CPU") {
+            w32 = ggml_cast(ctx, w_, GGML_TYPE_F32);
+        } else if (w8a16_q8 && be.name == "CPU") {
+            // CPU vec_dot would quantize the ACTIVATION to q8_1; cast the
+            // resident INT8 weight to F32 instead so the arithmetic stays
+            // weight-only quantization (same as the upstream W8A16Linear).
             w32 = ggml_cast(ctx, w_, GGML_TYPE_F32);
         } else if (opts.f32_accuracy && legacy_quant(w_->type) &&
                    (be.name == "CPU" || be.name.rfind("CUDA", 0) == 0)) {
@@ -784,7 +1022,8 @@ struct LoopMapRuntime::Impl : IGraphBuilder {
         }
         // flatten B to 2D before mul_mat (the f16-weight x 3D-f32 path
         // computes wrong values on the CPU backend)
-        ggml_tensor* xa = to_dt(ctx, x, dt);
+        const bool f16_src1 = cuda_f16_linear() && x->type == GGML_TYPE_F16;
+        ggml_tensor* xa = f16_src1 ? x : to_dt(ctx, x, dt);
         const int64_t kn = xa->ne[1] * xa->ne[2] * xa->ne[3];
         ggml_tensor* x2 = ggml_reshape_2d(ctx, xa, xa->ne[0], kn);
         // NOTE: casting ONLY this activation to F16 (an F32 residual stream
@@ -792,14 +1031,38 @@ struct LoopMapRuntime::Impl : IGraphBuilder {
         // as much as the GEMM gains. The F16 island is different: the whole
         // block runs in F16, so there is no per-call cast at all, only the
         // one ggml_mul_mat forces on its dst below.
-        ggml_tensor* r = ggml_mul_mat(ctx, w32, x2);  // {Cout, kn}
+        ggml_tensor* r;
+        auto w8s = w8_scale_wt.find(w_->name);
+        if (w8a16_q8 && w8s != w8_scale_wt.end()) {
+            // Attach the exact F32 per-row scale to the matmul: CUDA/Vulkan
+            // consume it in their W8A16 dequant kernels (F32 scale, F16
+            // weight), keeping the resident path bit-identical to the staged
+            // W8A16 reference instead of using Q8_0's fp16 block scale.
+            r = ggml_mul_mat_ext(ctx, w32, x2, w8s->second, nullptr);
+        } else {
+            r = ggml_mul_mat(ctx, w32, x2);  // {Cout, kn}
+        }
+        last_lin_raw_ = r;
+        if (w8a16_q8) {
+            // CUDA fast is built with GGML_CUDA_FORCE_CUBLAS: cuBLAS dequantizes
+            // the Q8_0 weight to the F16 GEMM dtype without quantizing the
+            // ACTIVATION, matching upstream W8A16Linear. Vulkan disables its
+            // q8_1 activation path through the src1 precision hint; its mul_mat
+            // dequantizes the weight to F16 for the coopmat pipeline. (The hint
+            // is Vulkan-only: CUDA MMQ rejects an explicit F16 src1 precision.)
+            if (be.name.rfind("Vulkan", 0) == 0)
+                ggml_prec_set_src(r, GGML_PREC_F16, 1);
+            if (opts.f32_accuracy) ggml_prec_set_acc(r, GGML_PREC_F32);
+        }
         // CUDA fast profile: linears on the skip list (default "agg.,cam.",
         // overridable with LOOPMAP_CUDA_ACC32_SKIP, "none" = none) drop back
         // to FP16 accumulation — see patch 0005 and configure_backend_env().
         if (cuda_f32_gemm_hit(w_)) {
             ggml_prec_set_acc(r, GGML_PREC_F32);
         }
-        if (be.name.rfind("CUDA", 0) == 0 && w32->type == GGML_TYPE_F16 &&
+        bool cuda_skip_marked = false;
+        if (be.name.rfind("CUDA", 0) == 0 &&
+            (w32->type == GGML_TYPE_F16 || w8a16_q8) &&
             !opts.f32_accuracy) {
             const char* skip_env = getenv("LOOPMAP_CUDA_ACC32_SKIP");
             const bool skip =
@@ -807,7 +1070,16 @@ struct LoopMapRuntime::Impl : IGraphBuilder {
                     ? env_prefix_hit("LOOPMAP_CUDA_ACC32_SKIP", w_->name)
                     : (std::string(w_->name).rfind("agg.", 0) == 0 ||
                        std::string(w_->name).rfind("cam.", 0) == 0);
-            if (skip) ggml_prec_set_src(r, GGML_PREC_F32, 1);
+            // The resident W8A16 Q8_0 path must use the same accumulate
+            // policy as the staged-F16 W8A16 reference; otherwise the same
+            // dequantized weights run with a different cuBLAS compute type
+            // and the resident-vs-oldstage delta is an accumulation delta,
+            // not a quantization one. The MMQ speed arm has its own kernel
+            // and is left untouched by this cublas marker.
+            cuda_skip_marked =
+                skip && (!w8a16_q8 || getenv("LOOPMAP_W8A16_MMQ") == nullptr);
+            if (cuda_skip_marked)
+                ggml_prec_set_src(r, GGML_PREC_F32, 1);
         }
         // Vulkan fast profile: see vk_f16_acc32() — the default is the
         // encoder's F16 linears ("bb.") on the FP32-accumulating coopmat
@@ -816,7 +1088,8 @@ struct LoopMapRuntime::Impl : IGraphBuilder {
         //   LOOPMAP_VK_F16_ACC32        on for every F16 linear
         //   LOOPMAP_VK_ACC32_PREFIXES   explicit prefix set (overrides the
         //                               default, "none" = none)
-        if (be.name.rfind("Vulkan", 0) == 0 && w32->type == GGML_TYPE_F16 &&
+        if (be.name.rfind("Vulkan", 0) == 0 &&
+            (w32->type == GGML_TYPE_F16 || w8a16_q8) &&
             !opts.f32_accuracy &&
             getenv("LOOPMAP_NO_VK_F16_ACC32") == nullptr) {
             const char* pref = getenv("LOOPMAP_VK_ACC32_PREFIXES");
@@ -829,10 +1102,38 @@ struct LoopMapRuntime::Impl : IGraphBuilder {
         }
         // ggml_mul_mat's dst is always F32, so an F16 island casts here (and
         // the bias has to follow the island dtype for binbcast).
-        ggml_tensor* out = to_dt(
-            ctx,
-            ggml_reshape_4d(ctx, r, w32->ne[1], xa->ne[1], xa->ne[2], xa->ne[3]),
-            dt);
+        bool f16_raw = false;
+        if (cuda_f16_raw_linear() && cuda_skip_marked && !cuda_f32_gemm_hit(w_) &&
+            dt == GGML_TYPE_F32 && r->op == GGML_OP_MUL_MAT &&
+            r->type == GGML_TYPE_F32) {
+            const bool cublas_weight =
+                w32->type == GGML_TYPE_F16 ||
+                (w8a16_q8 && getenv("LOOPMAP_CUDA_FORCE_CUBLAS") != nullptr &&
+                 getenv("LOOPMAP_CUDA_FORCE_CUBLAS")[0] != '\0' &&
+                 getenv("LOOPMAP_CUDA_FORCE_CUBLAS")[0] != '0');
+            if (cublas_weight) {
+                r->type = GGML_TYPE_F16;
+                r->nb[0] = ggml_type_size(GGML_TYPE_F16);
+                r->nb[1] = r->nb[0] * (size_t) r->ne[0];
+                r->nb[2] = r->nb[1] * (size_t) r->ne[1];
+                r->nb[3] = r->nb[2] * (size_t) r->ne[2];
+                f16_raw = true;
+            }
+        }
+        ggml_tensor* out = ggml_reshape_4d(ctx, r, w32->ne[1], xa->ne[1], xa->ne[2], xa->ne[3]);
+        if (f16_raw) {
+            // Explicit F32 cast node: fused consumers absorb it; otherwise it
+            // runs as the same F16->F32 conversion the cuBLAS path used to do.
+            out = ggml_cast(ctx, out, GGML_TYPE_F32);
+        }
+        out = to_dt(ctx, out, dt);
+        if (f16_src1 && prev_lin_raw && prev_lin_raw != r) {
+            // Keep the previous linear's raw GEMM buffer alive until this
+            // GEMM node's output (a non-semantic src[4] dependency, ignored
+            // by the CUDA mul_mat backend) so gallocr cannot alias it with the
+            // fused F16 activation output written from it.
+            r->src[4] = const_cast<ggml_tensor *>(prev_lin_raw);
+        }
         if (b) {
             // The bias is a {Cout} vector broadcast over the token/batch axes.
             // ggml_add takes a {Cout,1,1,1} operand for that, but a view with
@@ -971,22 +1272,33 @@ struct LoopMapRuntime::Impl : IGraphBuilder {
         // for (llama.cpp hands flash_attn_ext the permuted view directly). The
         // exact F32 attention path does need contiguity, and so does the F16
         // island's cast, so both keep the copy.
-        const bool exact_here = f32_attn() || exact_attn_here(wqkv ? wqkv : wq);
+        const bool exact_here = f32_attn() ||
+                                exact_attn_here(wqkv ? wqkv : wq) ||
+                                (be.name.rfind("CUDA", 0) == 0 && dh_l < 32);
         const bool fa_strided = !exact_here && !kv16 && dt == GGML_TYPE_F32 &&
                                 getenv("LOOPMAP_NO_FA_STRIDED") == nullptr;
+        // Aggregator flash-attention blocks on CUDA fast: write K/V directly as
+        // F16 via the same fused normalize+rope kernel (the flash kernel only
+        // consumes F16 K/V and converts F32 K/V internally every call). The
+        // q/k/v natural tensors stay {dh, nh, T, B}; permutes are views.
+        const bool f16_kv = cuda_f16_linear() && wqkv != nullptr &&
+                            !exact_here && wq_n != nullptr &&
+                            dt == GGML_TYPE_F32;
         // V never sees q_norm or rope, so with a fused qkv GEMM both of its
         // copies collapse to none: one strided view of the GEMM output already
         // has the FA layout. LOOPMAP_NO_V_STRIDED is the control arm.
-        const bool v_strided = fa_strided && wqkv &&
+        const bool v_strided = fa_strided && wqkv && !f16_kv &&
                                getenv("LOOPMAP_NO_V_STRIDED") == nullptr;
         ggml_tensor *q_raw = nullptr, *k_raw = nullptr, *v_raw = nullptr;
         ggml_tensor *v_fa = nullptr;  // V already in the FA layout, no copy
+        ggml_tensor *qkv_out = nullptr;
         if (wqkv) {
             // One GEMM of 3x the output width instead of three of 1x: the
             // fused shape is 24 x 11 tiles against 8 x 11, so on a 128-core
             // GPU it fills a wave that the three separate calls never do, and
             // it saves two bias adds and two activation converts.
             ggml_tensor* qkv = lin(ctx, x, wqkv, bqkv, dt);  // {3*dim, T, B}
+            qkv_out = qkv;
             const size_t off = (size_t)dim * ggml_type_size(qkv->type);
             auto slice = [&](size_t o) {
                 return ggml_cont(ctx, ggml_view_4d(ctx, qkv, dim, T, B, 1,
@@ -1004,7 +1316,7 @@ struct LoopMapRuntime::Impl : IGraphBuilder {
                     (size_t)dh_l * ggml_type_size(qkv->type), qkv->nb[1],
                     qkv->nb[2], 2 * off);
                 v_fa = ggml_permute(ctx, vv, 0, 2, 1, 3);
-            } else {
+            } else if (!f16_kv) {
                 v_raw = slice(2 * off);
             }
         } else {
@@ -1031,8 +1343,20 @@ struct LoopMapRuntime::Impl : IGraphBuilder {
             }
         }
         q = ggml_permute(ctx, q, 0, 2, 1, 3);  // {dh, T, nh, B}
-        k = ggml_permute(ctx, k, 0, 2, 1, 3);
-        v = v_fa ? v_fa : ggml_permute(ctx, v, 0, 2, 1, 3);
+        if (f16_kv) {
+            const size_t off = (size_t)dim * ggml_type_size(qkv_out->type);
+            ggml_tensor* k_cast = ggml_cast(ctx, k, GGML_TYPE_F16);
+            ggml_tensor* v_nat = ggml_view_4d(
+                ctx, qkv_out, dh_l, nh_l, T, B,
+                (size_t)dh_l * ggml_type_size(qkv_out->type), qkv_out->nb[1],
+                qkv_out->nb[2], 2 * off);
+            ggml_tensor* v_cast = ggml_cast(ctx, v_nat, GGML_TYPE_F16);
+            k = ggml_permute(ctx, k_cast, 0, 2, 1, 3);
+            v = ggml_permute(ctx, v_cast, 0, 2, 1, 3);
+        } else {
+            k = ggml_permute(ctx, k, 0, 2, 1, 3);
+            v = v_fa ? v_fa : ggml_permute(ctx, v, 0, 2, 1, 3);
+        }
         if (!fa_strided) {
             q = ggml_cont(ctx, q);
             k = ggml_cont(ctx, k);
@@ -1074,6 +1398,18 @@ struct LoopMapRuntime::Impl : IGraphBuilder {
             ctx, to_dt(ctx, q, GGML_TYPE_F32), kv16 ? to_dt(ctx, k, GGML_TYPE_F16) : k,
             kv16 ? to_dt(ctx, v, GGML_TYPE_F16) : v,
             1.0f / std::sqrt((float)dh_l), exact_here);
+        if (f16_kv && qkv_out) {
+            // Non-semantic dependency (unused src[8], ignored by the flash op)
+            // keeps the QKV GEMM output live until after the fused
+            // normalize+rope kernel writes Q/K/V, so gallocr cannot alias the
+            // QKV output buffers onto the GEMM result it reads.
+            ggml_tensor* keep = qkv_out;
+            if (qkv_out->op == GGML_OP_ADD && qkv_out->src[0]) {
+                keep = qkv_out->src[0];
+                if (keep->op == GGML_OP_CPY && keep->src[0]) keep = keep->src[0];
+            }
+            o->src[8] = keep;
+        }
         if (fa_acc32() && be.name.rfind("Vulkan", 0) == 0)
             ggml_prec_set_acc(o, GGML_PREC_F32);
         // FA result ne is {dh, nh, T, B} (ggml returns it "permuted": ne1=n_head,
@@ -1118,7 +1454,10 @@ struct LoopMapRuntime::Impl : IGraphBuilder {
             dbg_names.push_back(std::string(dbg_prefix) + "_norm1.bin");
         }
 #endif
-        h = attention(ctx, h, dim,
+        ggml_tensor* h_attn = h;
+        const bool f16_here = cuda_f16_linear() && p.rfind("cam.", 0) != 0;
+        if (f16_here) h_attn = ggml_cast(ctx, h, GGML_TYPE_F16);
+        h = attention(ctx, h_attn, dim,
                       w((p + ".attn.q.weight").c_str()),
                       w((p + ".attn.q.bias").c_str()),
                       w((p + ".attn.k.weight").c_str()),
@@ -1160,6 +1499,7 @@ struct LoopMapRuntime::Impl : IGraphBuilder {
             dbg_names.push_back(std::string(dbg_prefix) + "_n2.bin");
         }
 #endif
+        if (f16_here) f = ggml_cast(ctx, f, GGML_TYPE_F16);
         f = lin(ctx, f, w((p + ".mlp.fc1.weight").c_str()),
                 w((p + ".mlp.fc1.bias").c_str()), dt);
 #ifdef LOOPMAP_ENABLE_DUMP
@@ -1177,6 +1517,7 @@ struct LoopMapRuntime::Impl : IGraphBuilder {
             dbg_names.push_back(std::string(dbg_prefix) + "_ge.bin");
         }
 #endif
+        if (f16_here) f = ggml_cast(ctx, f, GGML_TYPE_F16);
         f = lin(ctx, f, find_opt(p + ".mlp.fc2.weight.ls")
                            ? find_opt(p + ".mlp.fc2.weight.ls")
                            : w((p + ".mlp.fc2.weight").c_str()),
@@ -1382,14 +1723,18 @@ struct LoopMapRuntime::Impl : IGraphBuilder {
     // ---------- latent-token RMSE stopping signal ----------
     // adaptive_stopping.latent_stopping_signal for B = 1:
     //   token_rmse = sqrt(mean_c (z_k - z_{k-1})^2)
-    //   signal     = mean_frames(rmse[cam]) + mean_frames*patch(rmse[patch])
-    // Register tokens are excluded. Computed IN-GRAPH so the host reads one
-    // float per pass instead of the whole latent state (which is GB-sized on
-    // long sequences).
-    // The two SUMS of the stopping signal, before the division by the token
+    //   signal     = mean_frames(rmse[cam]) +
+    //                mean_frames(mean_patches(rmse[patch]))
+    // Register tokens are excluded. The patch term is the upstream two-stage
+    // mean (per-frame patch mean, then frame mean; adaptive_stopping.py
+    // 08f4522), not one flat patch mean; with equal patch counts the value is
+    // the same up to summation order. Computed IN-GRAPH so the host reads one
+    // float per pass instead of the whole latent state (GB-sized on long
+    // sequences).
+    // The two SUMS of the stopping signal, before the division by the frame
     // counts: sequence-parallel ranks each reduce their own views and the
-    // driver adds the sums and divides by the GLOBAL counts (the python
-    // gathers the per-token RMSEs so every rank computes the exact P=1 means).
+    // driver adds the sums and divides by the GLOBAL frame count (the python
+    // gathers the per-frame RMSE means for the same reason).
     void stopping_signal_parts(ggml_context* ctx, ggml_tensor* z_new,
                                ggml_tensor* z_prev, ggml_tensor** cam_sum,
                                ggml_tensor** pat_sum) {
@@ -1402,17 +1747,22 @@ struct LoopMapRuntime::Impl : IGraphBuilder {
         // camera term: row 0 of every frame
         ggml_tensor* cam = ggml_cont(
             ctx, ggml_view_3d(ctx, rmse, 1, 1, S, rmse->nb[1], rmse->nb[2], 0));
-        // patch term: rows [Ncr, Nagg) of every frame
-        ggml_tensor* pat = ggml_cont(ctx, ggml_view_3d(
-            ctx, rmse, 1, Nagg - Ncr, S, rmse->nb[1], rmse->nb[2],
-            (size_t)Ncr * rmse->nb[1]));
         *cam_sum = ggml_sum(ctx, cam);
-        *pat_sum = ggml_sum(ctx, pat);
+        // patch term: rows [Ncr, Nagg) of every frame, mean over patches per
+        // frame (ggml_mean reduces ne0), then sum over frames.
+        const int P = Nagg - Ncr;
+        ggml_tensor* pat = ggml_cont(ctx, ggml_view_3d(
+            ctx, rmse, 1, P, S, rmse->nb[1], rmse->nb[2],
+            (size_t)Ncr * rmse->nb[1]));
+        ggml_tensor* pat2d = ggml_reshape_2d(ctx, pat, P, S);
+        ggml_tensor* pat_frame_mean = ggml_mean(ctx, pat2d);  // {1, S}
+        *pat_sum = ggml_sum(ctx, pat_frame_mean);
     }
 
     // adaptive_stopping.latent_stopping_signal for B = 1:
     //   token_rmse = sqrt(mean_c (z_k - z_{k-1})^2)
-    //   signal     = mean_frames(rmse[cam]) + mean_frames*patch(rmse[patch])
+    //   signal     = mean_frames(rmse[cam]) +
+    //                mean_frames(mean_patches(rmse[patch]))
     // Register tokens are excluded. Computed IN-GRAPH so the host reads one
     // float per pass instead of the whole latent state (which is GB-sized on
     // long sequences).
@@ -1421,11 +1771,11 @@ struct LoopMapRuntime::Impl : IGraphBuilder {
         ggml_tensor *cam_sum = nullptr, *pat_sum = nullptr;
         stopping_signal_parts(ctx, z_new, z_prev, &cam_sum, &pat_sum);
         // ggml_mean() in 1.2.0 reduces ONLY ne[0] (it used to reduce every
-        // axis), so the frame/token means are spelled out: sum everything to a
-        // scalar and divide by the element count.
+        // axis), so the frame means are spelled out: sum everything to a
+        // scalar and divide by the frame count. pat_sum is already the sum
+        // of per-frame patch means.
         ggml_tensor* cam_mean = ggml_scale(ctx, cam_sum, 1.0f / (float)S);
-        ggml_tensor* pat_mean =
-            ggml_scale(ctx, pat_sum, 1.0f / (float)((Nagg - Ncr) * S));
+        ggml_tensor* pat_mean = ggml_scale(ctx, pat_sum, 1.0f / (float)S);
         return ggml_add(ctx, cam_mean, pat_mean);                // {1,1,1,1}
     }
 
@@ -1958,6 +2308,27 @@ struct LoopMapRuntime::Impl : IGraphBuilder {
     // enough.
     virtual void configure_backend_env() const {
         if (!f16_gemm()) return;
+        // W8A16 exact fast path: the resident Q8_0 weights must dequantize to
+        // F16 without MMQ's q8_1 activation rounding (the upstream W8A16Linear
+        // contract). The ggml-cuda patch reads this per mul_mat. LOOPMAP_W8A16_MMQ=1
+        // opts into the faster native MMQ arm (measured +12% faster on the gate
+        // frames, with the extra activation rounding still inside the w8a16 gate
+        // tier); an explicit LOOPMAP_CUDA_FORCE_CUBLAS wins.
+        if (be.name.rfind("CUDA", 0) == 0 && opts.quantize_weights &&
+            !opts.f32_accuracy && getenv("LOOPMAP_W8A16_MMQ") == nullptr &&
+            getenv("LOOPMAP_CUDA_FORCE_CUBLAS") == nullptr) {
+            setenv("LOOPMAP_CUDA_FORCE_CUBLAS", "1", 0);
+        }
+        // Exact CUDA W8A16 can store the resident int8 payload packed
+        // contiguously inside the Q8_0-sized buffer (the F32 scale already
+        // lives in the side tensor) so the custom dequant kernel streams
+        // 8-byte aligned int8 vectors; the MMQ speed arm keeps the Q8_0 block
+        // layout. Overridable with LOOPMAP_W8A16_PACKED=0 for A/B.
+        if (be.name.rfind("CUDA", 0) == 0 && opts.quantize_weights &&
+            !opts.f32_accuracy && getenv("LOOPMAP_W8A16_MMQ") == nullptr &&
+            getenv("LOOPMAP_W8A16_PACKED") == nullptr) {
+            setenv("LOOPMAP_W8A16_PACKED", "1", 0);
+        }
         // ggml_cuda_mul_mat_cublas() reads this per call, so setting it here
         // (staging time) is early enough; it is what turns the F16-staged
         // linears into an actual F16 tensor-core GEMM.
@@ -1988,6 +2359,7 @@ struct LoopMapRuntime::Impl : IGraphBuilder {
                             true};
         wctx = ggml_init(wp);
         if (!wctx) return false;
+        w8_scale_wt.clear();
         // F16-stored weights are exactly representable in F32: staging them
         // as F32 makes the f16 GGUF tier bit-identical to the f32 tier on
         // every backend (the CUDA f16-weight GEMM kernels otherwise quantize
@@ -2200,11 +2572,46 @@ struct LoopMapRuntime::Impl : IGraphBuilder {
                 if (name.rfind(p, 0) == 0) return true;
             return false;
         };
+        // W8A16 trunk quantization applies only when the resolved schedule
+        // asked for it. The fast GPU profile keeps the INT8 values resident as
+        // ggml Q8_0 blocks (one block scale per row replicated over its 32-wide
+        // blocks), so the memory saving is real; f32_accuracy keeps the old
+        // staging-time dequantization as the exact numeric reference.
+        // LOOPMAP_W8A16_DEQUANT_STAGE=1 is the same-binary A/B arm.
+        const bool w8a16 = opts.quantize_weights;
+        const bool w8a16_resident =
+            w8a16 && f16_gemm() &&
+            getenv("LOOPMAP_W8A16_DEQUANT_STAGE") == nullptr;
+        const char * w8_packed_env = getenv("LOOPMAP_W8A16_PACKED");
+        const bool w8_packed = w8a16_resident &&
+            be.name.rfind("CUDA", 0) == 0 && w8_packed_env != nullptr &&
+            w8_packed_env[0] != '\0' && w8_packed_env[0] != '0';
+        size_t n_w8a16 = 0;
+        size_t w8a16_staged_bytes = 0, w8a16_f16_bytes = 0;
         auto staged_type = [&dq_cuda_prefixes, dq_cuda_prefix_mode, dq_cuda,
                             &dq_cpu_hit, &n_dq_cuda, &f16w_hit, &f16n_hit,
                             &n_f16w, &n_f16n, &dq_vk_hit, &n_dq_vk,
-                            &dq_cu16_hit, &n_dq_cu16](const std::string& name,
-                                                     ggml_type t, int64_t ne0) {
+                            &dq_cu16_hit, &n_dq_cu16, w8a16, w8a16_resident,
+                            this](const std::string& name, ggml_type t,
+                                  int64_t ne0) {
+            // W8A16 takes precedence over the generic F16/F32 staging rules:
+            // its source weights are ordinary F16/F32 tensors in the f16 GGUF.
+            if (w8a16 && is_w8a16_weight_name(name)) {
+                // INT8-resident W8A16: Q8_0's per-block fp16 scale carries the
+                // per-output-channel scale (replicated per 32-wide block), and
+                // q is the exact W8A16 int8 value. Backends dequantize it on
+                // the fly to their GEMM dtype; see lin().
+                if (w8a16_resident &&
+                    ne0 % (int64_t)ggml_blck_size(GGML_TYPE_Q8_0) == 0)
+                    return GGML_TYPE_Q8_0;
+                // Fallback / parity / A-B arm: dequantized at staging. The
+                // fast profile keeps the old F16 storage, f32_accuracy F32.
+                if (ggml_is_quantized(t))
+                    return f16_gemm() ? GGML_TYPE_F16 : GGML_TYPE_F32;
+                if (t == GGML_TYPE_F16)
+                    return f16_gemm() ? GGML_TYPE_F16 : GGML_TYPE_F32;
+                if (t == GGML_TYPE_F32) return GGML_TYPE_F32;
+            }
             if (t == GGML_TYPE_F16) {
                 // keep the GGUF's F16 where the model asks for it (CUDA and
                 // Vulkan: f16n is empty elsewhere, so CPU keeps widening).
@@ -2234,6 +2641,12 @@ struct LoopMapRuntime::Impl : IGraphBuilder {
             ggml_tensor* t = ggml_new_tensor(wctx, staged_type(name, ht.type, ht.ne[0]), 4, ht.ne);
             ggml_set_name(t, name.c_str());
             wt[name] = t;
+            if (w8a16_resident && t->type == GGML_TYPE_Q8_0 &&
+                is_w8a16_weight_name(name) && ht.ne[2] == 1 && ht.ne[3] == 1) {
+                ggml_tensor* sc = ggml_new_tensor_1d(wctx, GGML_TYPE_F32, ht.ne[1]);
+                ggml_set_name(sc, (name + ".w8scale").c_str());
+                w8_scale_wt[name] = sc;
+            }
         }
         // ---- fused q/k/v weights ----
         // Three GEMMs of width C become one of width 3C. On a 128-core GPU the
@@ -2243,6 +2656,7 @@ struct LoopMapRuntime::Impl : IGraphBuilder {
         // graph, where the concat would re-run every pass).
         struct QkvGroup {
             ggml_tensor *out_w = nullptr, *out_b = nullptr;
+            ggml_tensor *out_scale = nullptr;
             ggml_tensor *q = nullptr, *k = nullptr, *v = nullptr;
             ggml_tensor *qb = nullptr, *kb = nullptr, *vb = nullptr;
         };
@@ -2269,6 +2683,13 @@ struct LoopMapRuntime::Impl : IGraphBuilder {
                                              tq->ne[1] * 3);
                 ggml_set_name(g.out_w, (base + ".attn.qkv.weight").c_str());
                 wt[base + ".attn.qkv.weight"] = g.out_w;
+                if (w8a16_resident && g.out_w->type == GGML_TYPE_Q8_0) {
+                    g.out_scale = ggml_new_tensor_1d(
+                        wctx, GGML_TYPE_F32, g.out_w->ne[1]);
+                    ggml_set_name(g.out_scale,
+                                  (base + ".attn.qkv.weight.w8scale").c_str());
+                    w8_scale_wt[base + ".attn.qkv.weight"] = g.out_scale;
+                }
                 g.qb = find_opt(base + ".attn.q.bias");
                 g.kb = find_opt(base + ".attn.k.bias");
                 g.vb = find_opt(base + ".attn.v.bias");
@@ -2336,10 +2757,117 @@ struct LoopMapRuntime::Impl : IGraphBuilder {
         }
         wbuf = ggml_backend_alloc_ctx_tensors(wctx, be.handle);
         if (!wbuf) return false;
+        weights_buffer_bytes_ = ggml_backend_buffer_get_size(wbuf);
         size_t n_dq_cpu = 0, n_quant = 0, n_f16_gguf = 0;
+        std::map<std::string, std::vector<float>> w8_scale_host;
         for (const auto& [name, ht] : m->tensors) {
             if (ggml_is_quantized(ht.type)) n_quant++;
             if (ht.type == GGML_TYPE_F16) n_f16_gguf++;
+            if (w8a16 && is_w8a16_weight_name(name) && ht.ne[2] == 1 &&
+                ht.ne[3] == 1 && ht.ne[0] > 0 && ht.ne[1] > 0 &&
+                (wt[name]->type == GGML_TYPE_Q8_0 ||
+                 wt[name]->type == GGML_TYPE_F32 ||
+                 wt[name]->type == GGML_TYPE_F16)) {
+                // Per-output-channel INT8 quantization (W8A16Linear semantics).
+                // Q8_0 keeps the INT8 values resident; its block scale (fp16)
+                // is the W8A16 per-row scale replicated over the row's 32-wide
+                // blocks. The old staging-time dequantization remains the
+                // f32_accuracy / LOOPMAP_W8A16_DEQUANT_STAGE numeric reference.
+                const int64_t ncols = ht.ne[0], nrows = ht.ne[1];
+                const ggml_type src_t = ht.type;
+                const ggml_to_float_t to_float =
+                    ggml_get_type_traits(src_t)->to_float;
+                const size_t row_bytes = ggml_row_size(src_t, ncols);
+                std::vector<float> row((size_t)ncols);
+                std::vector<int8_t> q((size_t)ncols);
+                std::vector<float> deq((size_t)ncols);
+                const bool dst_q8 = wt[name]->type == GGML_TYPE_Q8_0;
+                const bool dst_f16 = wt[name]->type == GGML_TYPE_F16;
+                const auto scale_it = w8_scale_wt.find(name);
+                const bool dst_q8_scaled = dst_q8 && scale_it != w8_scale_wt.end();
+                const bool dst_q8_packed = dst_q8_scaled && w8_packed &&
+                    ncols > 0 && ncols % 8 == 0;
+                const size_t q8_row_bytes =
+                    dst_q8 ? ggml_row_size(GGML_TYPE_Q8_0, ncols) : 0;
+                std::vector<uint8_t> outbuf(
+                    dst_q8 ? (size_t)nrows * q8_row_bytes
+                           : (size_t)nrows * ncols *
+                                 (dst_f16 ? sizeof(ggml_fp16_t)
+                                          : sizeof(float)));
+                for (int64_t r = 0; r < nrows; r++) {
+                    const uint8_t* src_row =
+                        ht.data.data() + (size_t)r * row_bytes;
+                    if (src_t == GGML_TYPE_F32) {
+                        memcpy(row.data(), src_row, (size_t)ncols * sizeof(float));
+                    } else if (src_t == GGML_TYPE_F16) {
+                        const auto* h16 =
+                            reinterpret_cast<const ggml_fp16_t*>(src_row);
+                        for (int64_t i = 0; i < ncols; i++)
+                            row[(size_t)i] = ggml_fp16_to_fp32(h16[i]);
+                    } else if (to_float) {
+                        to_float(src_row, row.data(), ncols);
+                    } else {
+                        log_error("w8a16: unsupported source type for %s",
+                                  name.c_str());
+                        return false;
+                    }
+                    if (dst_q8) {
+                        float scale = 0.0f;
+                        w8a16_quant_row(row.data(), ncols, q.data(), &scale);
+                        // The resident exact path stores only the int8
+                        // payload in the Q8_0 blocks (block d = 1, exact in
+                        // fp16) and the F32 per-row scale in a side tensor;
+                        // the backend W8A16 dequant consumes that scale. d=1
+                        // also keeps a raw Q8_0 reader seeing the exact int8
+                        // integers (the MMQ speed arm post-scales by F32).
+                        const ggml_fp16_t d = ggml_fp32_to_fp16(1.0f);
+                        if (dst_q8_scaled) {
+                            auto& hs = w8_scale_host[name];
+                            hs.resize((size_t)nrows);
+                            hs[(size_t)r] = scale;
+                        }
+                        if (dst_q8_packed) {
+                            memcpy(outbuf.data() + (size_t)r * ncols,
+                                   q.data(), (size_t)ncols);
+                        } else {
+                            uint8_t* dst_row =
+                                outbuf.data() + (size_t)r * q8_row_bytes;
+                            for (size_t b = 0; b < q8_row_bytes / 34; b++) {
+                                uint8_t* blk = dst_row + b * 34;
+                                memcpy(blk, &d, sizeof(d));
+                                memcpy(blk + sizeof(d), q.data() + b * 32, 32);
+                            }
+                        }
+                    } else {
+                        w8a16_dequant_row(row.data(), ncols, deq.data());
+                        if (dst_f16) {
+                            auto* dst =
+                                reinterpret_cast<ggml_fp16_t*>(outbuf.data()) +
+                                (size_t)r * ncols;
+                            for (int64_t i = 0; i < ncols; i++)
+                                dst[i] = ggml_fp32_to_fp16(deq[(size_t)i]);
+                        } else {
+                            float* dst = reinterpret_cast<float*>(outbuf.data()) +
+                                         (size_t)r * ncols;
+                            memcpy(dst, deq.data(), (size_t)ncols * sizeof(float));
+                        }
+                    }
+                }
+                ggml_backend_tensor_set(wt[name], outbuf.data(), 0,
+                                        outbuf.size());
+                if (dst_q8_scaled) {
+                    const auto& hs = w8_scale_host[name];
+                    ggml_backend_tensor_set(scale_it->second, hs.data(), 0,
+                                            hs.size() * sizeof(float));
+                }
+                w8a16_staged_bytes += outbuf.size();
+                if (dst_q8_scaled)
+                    w8a16_staged_bytes +=
+                        (size_t)nrows * sizeof(float);
+                w8a16_f16_bytes += (size_t)nrows * ncols * sizeof(ggml_fp16_t);
+                n_w8a16++;
+                continue;
+            }
             if (ht.type == GGML_TYPE_F16) {
                 const int64_t nels =
                     ht.ne[0] * ht.ne[1] * ht.ne[2] * ht.ne[3];
@@ -2409,13 +2937,38 @@ struct LoopMapRuntime::Impl : IGraphBuilder {
             }
         }
         for (auto& g : qkv_groups) {
-            const size_t rb = ggml_row_size(g.out_w->type, g.out_w->ne[0]);
+            const bool packed_qkv = w8_packed && g.out_w->type == GGML_TYPE_Q8_0 &&
+                g.out_w->ne[0] > 0 && g.out_w->ne[0] % 8 == 0;
+            const size_t rb = packed_qkv
+                ? (size_t)g.out_w->ne[0]
+                : ggml_row_size(g.out_w->type, g.out_w->ne[0]);
             const size_t chunk = rb * (size_t)g.q->ne[1];
             std::vector<uint8_t> buf(chunk * 3);
             ggml_backend_tensor_get(g.q, buf.data(), 0, chunk);
             ggml_backend_tensor_get(g.k, buf.data() + chunk, 0, chunk);
             ggml_backend_tensor_get(g.v, buf.data() + 2 * chunk, 0, chunk);
             ggml_backend_tensor_set(g.out_w, buf.data(), 0, buf.size());
+            if (g.out_scale) {
+                std::vector<float> sc;
+                sc.reserve((size_t)g.q->ne[1] * 3);
+                // Reconstruct per-row scales from the already-filled q/k/v
+                // scale entries via their tensor names.
+                const std::string qn(g.q->name);
+                const std::string base = qn.substr(
+                    0, qn.size() - std::string(".attn.q.weight").size());
+                for (const std::string suffix :
+                     {".attn.q.weight", ".attn.k.weight", ".attn.v.weight"}) {
+                    const auto it = w8_scale_host.find(base + suffix);
+                    if (it == w8_scale_host.end()) {
+                        log_error("w8a16: missing qkv scale for %s",
+                                  (base + suffix).c_str());
+                        return false;
+                    }
+                    sc.insert(sc.end(), it->second.begin(), it->second.end());
+                }
+                ggml_backend_tensor_set(g.out_scale, sc.data(), 0,
+                                        sc.size() * sizeof(float));
+            }
             if (g.out_b) {
                 const size_t bs = ggml_nbytes(g.qb);
                 std::vector<uint8_t> bb(bs * 3);
@@ -2510,6 +3063,25 @@ struct LoopMapRuntime::Impl : IGraphBuilder {
         }
         if (n_f16n > 0)
             log_info("f16 native staging: %zu F16 weights kept F16", n_f16n);
+        if (w8a16) {
+            const double staged_gb = (double)w8a16_staged_bytes / 1e9;
+            const double f16_gb = (double)w8a16_f16_bytes / 1e9;
+            w8a16_resident_bytes_ =
+                w8a16_resident && w8a16_staged_bytes < w8a16_f16_bytes
+                    ? w8a16_staged_bytes
+                    : 0;
+            w8a16_f16_bytes_ = w8a16_f16_bytes;
+            if (w8a16_resident && w8a16_staged_bytes < w8a16_f16_bytes) {
+                log_info("w8a16 quantization: %zu trunk linear weights -> INT8 "
+                         "Q8_0 resident (per-row scale, %.3f GB vs %.3f GB "
+                         "F16, saved %.3f GB)",
+                         n_w8a16, staged_gb, f16_gb, f16_gb - staged_gb);
+            } else {
+                log_info("w8a16 quantization: %zu trunk linear weights -> INT8 "
+                         "dequantized on staging (%.3f GB)",
+                         n_w8a16, staged_gb);
+            }
+        }
         return true;
     }
 
@@ -2521,10 +3093,16 @@ struct LoopMapRuntime::Impl : IGraphBuilder {
     bool build_graphs() {
         prepare_host_inputs();
         if (!build_inputs()) return false;
-        // The memory-efficient schedule owns its own (chunked) state and never
-        // builds the three plain graphs: on a long sequence the plain refine
-        // pool alone is exactly what the schedule exists to avoid.
-        if (opts.memory_efficient) return build_me_graphs();
+        // The memory-efficient / accelerated schedule owns its own (chunked)
+        // state and never builds the three plain graphs: on a long sequence
+        // the plain refine pool alone is exactly what the schedule exists to
+        // avoid.
+        if (uses_chunked_schedule()) return build_me_graphs();
+        if (opts.memory_efficient || opts.accelerated) {
+            log_info("schedule: single-tile dense geometry -> plain three-graph "
+                     "inventory (%lld tokens <= chunk %d, no offload/sparse/SP)",
+                     (long long)S * (long long)Nagg, opts.chunk_tokens);
+        }
         if (!build_state()) return false;
         return build_encode_graph() && build_refine_graph() &&
                build_decode_graph();
@@ -2642,6 +3220,8 @@ struct LoopMapRuntime::Impl : IGraphBuilder {
 
     // ENCODE: images -> x_0, persisted into st_x0 by an in-graph ggml_cpy.
     bool build_encode_graph() {
+        last_lin_raw_ = nullptr;
+        pending_fc2_raw_ = nullptr;
         const size_t kNodes = 4096;
 #ifdef LOOPMAP_ENABLE_DUMP
         dump_reset("cpp");
@@ -2682,6 +3262,8 @@ struct LoopMapRuntime::Impl : IGraphBuilder {
     // with (g_x0, g_fuse) = (1, 0) on pass 1 and (0, 1) afterwards. Both
     // products are exact for 0/1 gates in f32, so neither branch rounds.
     bool build_refine_graph() {
+        last_lin_raw_ = nullptr;
+        pending_fc2_raw_ = nullptr;
         const size_t kNodes = 20480;
 #ifdef LOOPMAP_ENABLE_DUMP
         dump_reset("cpp_agg");
@@ -2776,6 +3358,8 @@ struct LoopMapRuntime::Impl : IGraphBuilder {
 
     // DECODE: the four persisted taps -> pose_enc + depth.
     bool build_decode_graph() {
+        last_lin_raw_ = nullptr;
+        pending_fc2_raw_ = nullptr;
         const size_t kNodes = 8192;
 #ifdef LOOPMAP_ENABLE_DUMP
         dump_reset("cpp_dec");
@@ -2843,6 +3427,21 @@ struct LoopMapRuntime::Impl : IGraphBuilder {
     std::vector<int> me_enc, me_fuse, me_dec;
     std::vector<std::vector<int>> me_frame, me_q;
     std::vector<int> me_kv, me_reg;
+    // ---- accelerated hybrid dense/sparse global attention ----
+    // sparse_active is fixed at graph-build time from the global token count
+    // and dense_token_threshold; sparse layers reuse me_kv and replace the
+    // dense me_q graph with q-projection + host sparse attention + finish
+    // graphs.
+    bool sparse_active = false;
+    bool sparse_failed = false;
+    bool sparse_warm_centroids = false;  // resolved warm-start availability
+    std::vector<bool> me_sparse_layer;
+    std::vector<std::vector<int>> me_sp_qproj, me_sp_qfinish;
+    ggml_tensor* st_q_sp = nullptr;     // {dh_agg, Nlocal, nh_agg, 1}
+    ggml_tensor* st_attn_sp = nullptr;  // {C, Nlocal} token-major channels
+    int sparse_step = 0;
+    std::vector<std::vector<float>> sparse_centroids;  // per global layer
+    std::vector<float> sp_q_host, sp_k_host, sp_v_host, sp_attn_host;
     std::vector<std::vector<int>> me_tapA, me_tapB;  // [tap][frame chunk]
     int me_sig = -1, me_cam = -1, me_camload = -1;
     bool me_built = false;
@@ -2851,6 +3450,10 @@ struct LoopMapRuntime::Impl : IGraphBuilder {
     int me_tap_rows = 0;   // Nagg (dense) or Ncr (camera)
     int me_cam_tap = -1;   // which retained tap feeds the camera head
     std::vector<int> me_tap_layer;  // aggregator layer feeding ME tap t
+    // Per-pass retained-outputs switch: for retained_outputs == -1 (upstream
+    // automatic schedule) the tap-capture graphs are skipped on passes that
+    // cannot be the endpoint and are not decoded.
+    bool me_retain_now = true;
     // ---- host offload (x_0, the latent and the dense taps) ----
     bool me_offload = false;
     ggml_tensor* me_x0 = nullptr;   // device {C, Nagg, S} when !me_offload
@@ -2908,11 +3511,16 @@ struct LoopMapRuntime::Impl : IGraphBuilder {
         return (int)me.size() - 1;
     }
 
-    // The chunked global block's attention must be flash: an explicit F32
-    // softmax would materialize nh x chunk x N scores, which is exactly the
-    // memory this schedule exists to avoid (the python uses
-    // F.scaled_dot_product_attention for the same reason).
-    bool me_flash() const { return true; }
+    // The chunked global block's attention is flash on the fast GPU profile;
+    // the CUDA parity profile (f32_accuracy) uses the exact F32 attention path
+    // and tiny CUDA head geometries (head_dim < 32) fall back to exact because
+    // the CUDA flash kernel has no dispatch case for them. CPU flash is
+    // already F32-exact (same math as the plain schedule), so it stays flash.
+    bool me_flash() const {
+        if (be.name.rfind("CUDA", 0) == 0)
+            return !opts.f32_accuracy && dh_agg >= 32;
+        return true;
+    }
 
     bool build_me_graphs() {
         const int N = Nagg * S;
@@ -2930,14 +3538,44 @@ struct LoopMapRuntime::Impl : IGraphBuilder {
                  me_fchunk_off.size(), Fc, me_qchunk_off.size(),
                  opts.chunk_tokens);
 
+        // ---- accelerated hybrid dense/sparse global attention ----
+        // Upstream _run_global_block_accelerated: dense while the global token
+        // count stays within dense_token_threshold (or the threshold is 0 for
+        // the "sparse" preset), otherwise ASAP3R-style clustered
+        // importance-sampled attention. The threshold is a property of the
+        // fixed runtime geometry, so the layer inventory is chosen once.
+        const int global_views = sp_size > 1 ? sp_global : S;
+        const long long global_tokens =
+            (long long)global_views * (long long)Nagg;
+        sparse_active =
+            opts.accelerated &&
+            (opts.dense_token_threshold == 0 ||
+             global_tokens > (long long)opts.dense_token_threshold);
+        if (opts.accelerated) {
+            log_info("accelerated: preset=%s dense_threshold=%d global_tokens="
+                     "%lld -> %s global attention (budget=%.4g min_keys=%d "
+                     "warm_start=%s seed=%d)",
+                     opts.accelerate_preset.c_str(), opts.dense_token_threshold,
+                     global_tokens, sparse_active ? "sampled" : "dense",
+                     (double)opts.sparse_budget, opts.min_sampled_keys,
+                     opts.warm_start_kmeans ? "on" : "off",
+                     opts.accelerate_seed);
+        }
+
         // ---- retained outputs: which cached layers a step keeps ----
         // "dense" keeps all four (the dense head reads them), "camera" keeps
         // only the final layer's camera/register rows (the camera head reads
         // them), "none" keeps nothing and the step only advances the latent.
-        me_ntaps = opts.retained_outputs == 0 ? 4
-                                              : (opts.retained_outputs == 1 ? 1
-                                                                             : 0);
-        me_tap_rows = opts.retained_outputs == 1 ? Ncr : Nagg;
+        // -1 (upstream automatic) builds the dense inventory and skips the
+        // tap-capture work on passes that cannot be an endpoint / are not
+        // decoded (me_retain_now in the run loops).
+        if (opts.retained_outputs < 0)
+            me_ntaps = 4;
+        else
+            me_ntaps = opts.retained_outputs == 0
+                           ? 4
+                           : (opts.retained_outputs == 1 ? 1 : 0);
+        me_tap_rows = (opts.retained_outputs == 1) ? Ncr : Nagg;
         me_cam_tap = me_ntaps == 4 ? 3 : 0;
         me_tap_layer.assign(me_ntaps, -1);
         if (me_ntaps == 4) {
@@ -2960,12 +3598,18 @@ struct LoopMapRuntime::Impl : IGraphBuilder {
         const size_t n_state =
             8 + 2 * me_fchunk_off.size() +
             (size_t)me_ntaps * (1 + me_fchunk_off.size()) +
+            (sparse_active ? 2 : 0) +
             (sp_rank >= 0 ? (size_t)5 + 4 * (size_t)sp_size +
                                  2 * (size_t)sp_size * (size_t)nh_agg
                            : 0);
         me_sctx = ggml_init({ggml_tensor_overhead() * n_state, nullptr, true});
         if (!me_sctx) return false;
         st_tok = ggml_new_tensor_3d(me_sctx, GGML_TYPE_F32, C, Nagg, S);
+        if (sparse_active) {
+            st_q_sp = ggml_new_tensor_4d(me_sctx, GGML_TYPE_F32, dh_agg, N,
+                                         nh_agg, 1);
+            st_attn_sp = ggml_new_tensor_2d(me_sctx, GGML_TYPE_F32, C, N);
+        }
         if (sp_rank < 0) {
             st_k = ggml_new_tensor_4d(me_sctx, GGML_TYPE_F32, dh_agg, N,
                                       nh_agg, 1);
@@ -3074,7 +3718,8 @@ struct LoopMapRuntime::Impl : IGraphBuilder {
         }
         ggml_backend_buffer_clear(me_sbuf, 0);
         log_info("memory-efficient: retained=%s taps=%d rows=%d offload=%s",
-                 opts.retained_outputs == 0   ? "dense"
+                 opts.retained_outputs < 0    ? "auto"
+                 : opts.retained_outputs == 0 ? "dense"
                  : opts.retained_outputs == 1 ? "camera"
                                               : "none",
                  me_ntaps, me_tap_rows, me_offload ? "host" : "device");
@@ -3086,6 +3731,14 @@ struct LoopMapRuntime::Impl : IGraphBuilder {
         me_q.assign(nL, std::vector<int>(me_qchunk_off.size(), -1));
         me_kv.assign(nL, -1);
         me_reg.assign(nL, -1);
+        me_sparse_layer.assign(nL, false);
+        me_sp_qproj.assign(nL, {});
+        me_sp_qfinish.assign(nL, {});
+        sparse_centroids.assign(nL, {});
+        if (sparse_active) {
+            for (int i = 0; i < nL; i++)
+                me_sparse_layer[i] = !is_register_layer(i);
+        }
 
         // ---- the encoder per frame chunk: only one chunk's activations are
         // alive at a time (encode_images_memory_efficient) ----
@@ -3273,6 +3926,74 @@ struct LoopMapRuntime::Impl : IGraphBuilder {
                 return std::vector<ggml_tensor*>{wk, wv};
             });
             if (me_kv[i] < 0) return false;
+
+            if (me_sparse_layer[i]) {
+                // ---- accelerated sampled attention: q projection (writes
+                // st_q_sp), host plan + attention, then the block finish
+                // (proj/ls1/norm2/mlp/ls2) per query chunk ----
+                me_sp_qproj[i].resize(me_qchunk_off.size(), -1);
+                me_sp_qfinish[i].resize(me_qchunk_off.size(), -1);
+                for (size_t c = 0; c < me_qchunk_off.size(); c++) {
+                    const int t0 = me_qchunk_off[c], Tq = me_qchunk_len[c];
+                    me_sp_qproj[i][c] = me_add(1024, [&](ggml_context* ctx) {
+                        ggml_tensor* x = ggml_view_2d(
+                            ctx, st_tok, C, Tq, C * sizeof(float),
+                            (size_t)t0 * C * sizeof(float));
+                        ggml_tensor* h = ln(
+                            ctx, x, w((pi + ".norm1.weight").c_str()),
+                            w((pi + ".norm1.bias").c_str()));
+                        ggml_tensor* q = ggml_reshape_4d(
+                            ctx,
+                            lin(ctx, h, w((pi + ".attn.q.weight").c_str()),
+                                w((pi + ".attn.q.bias").c_str())),
+                            dh_agg, nh_agg, Tq, 1);
+                        q = ln(ctx, q,
+                               w((pi + ".attn.q_norm.weight").c_str()),
+                               w((pi + ".attn.q_norm.bias").c_str()));
+                        q = ggml_cont(
+                            ctx, ggml_permute(ctx, q, 0, 2, 1, 3));
+                        ggml_tensor* dst = ggml_view_4d(
+                            ctx, st_q_sp, dh_agg, Tq, nh_agg, 1,
+                            st_q_sp->nb[1], st_q_sp->nb[2],
+                            st_q_sp->nb[3],
+                            (size_t)t0 * st_q_sp->nb[1]);
+                        return std::vector<ggml_tensor*>{
+                            ggml_cpy(ctx, q, dst)};
+                    });
+                    if (me_sp_qproj[i][c] < 0) return false;
+                    me_sp_qfinish[i][c] = me_add(4096, [&](ggml_context* ctx) {
+                        ggml_tensor* x = ggml_view_2d(
+                            ctx, st_tok, C, Tq, C * sizeof(float),
+                            (size_t)t0 * C * sizeof(float));
+                        ggml_tensor* o = ggml_view_2d(
+                            ctx, st_attn_sp, C, Tq, C * sizeof(float),
+                            (size_t)t0 * C * sizeof(float));
+                        o = lin(ctx, o,
+                                w((pi + ".attn.proj.weight").c_str()),
+                                w((pi + ".attn.proj.bias").c_str()));
+                        o = ggml_mul(ctx, o,
+                                     w((pi + ".ls1.gamma").c_str()));
+                        ggml_tensor* xa = ggml_add(ctx, x, o);
+                        ggml_tensor* f = ln(
+                            ctx, xa, w((pi + ".norm2.weight").c_str()),
+                            w((pi + ".norm2.bias").c_str()));
+                        f = lin(ctx, f,
+                                w((pi + ".mlp.fc1.weight").c_str()),
+                                w((pi + ".mlp.fc1.bias").c_str()));
+                        f = ggml_gelu_erf(ctx, f);
+                        f = lin(ctx, f,
+                                w((pi + ".mlp.fc2.weight").c_str()),
+                                w((pi + ".mlp.fc2.bias").c_str()));
+                        f = ggml_mul(ctx, f,
+                                     w((pi + ".ls2.gamma").c_str()));
+                        ggml_tensor* out = ggml_add(ctx, xa, f);
+                        return std::vector<ggml_tensor*>{
+                            ggml_cpy(ctx, out, x)};
+                    });
+                    if (me_sp_qfinish[i][c] < 0) return false;
+                }
+                continue;
+            }
 
             // ---- global block, phase 2: chunk_tokens queries at a time ----
             for (size_t c = 0; c < me_qchunk_off.size(); c++) {
@@ -3549,10 +4270,12 @@ struct LoopMapRuntime::Impl : IGraphBuilder {
     void me_host_signal_parts(const std::vector<float>& z_new,
                               const std::vector<float>& z_prev, float* cam_sum,
                               float* pat_sum) const {
+        const int P = Nagg - Ncr;
         double cam = 0.0, pat = 0.0;
         for (int s = 0; s < S; s++) {
             const float* a = z_new.data() + (size_t)s * Nagg * C;
             const float* b = z_prev.data() + (size_t)s * Nagg * C;
+            double pat_frame = 0.0;
             for (int t = 0; t < Nagg; t++) {
                 const float* pa = a + (size_t)t * C;
                 const float* pb = b + (size_t)t * C;
@@ -3565,9 +4288,12 @@ struct LoopMapRuntime::Impl : IGraphBuilder {
                 if (t == 0) {
                     cam += rmse;
                 } else if (t >= Ncr) {
-                    pat += rmse;
+                    pat_frame += rmse;
                 }
             }
+            // Upstream per-frame patch mean, then frame mean is taken by
+            // the caller (pat_sum holds the sum of per-frame means).
+            pat += pat_frame / (double)P;
         }
         *cam_sum = (float)cam;
         *pat_sum = (float)pat;
@@ -3604,6 +4330,7 @@ struct LoopMapRuntime::Impl : IGraphBuilder {
     void me_layer_frame(int i) {
         for (size_t c = 0; c < me_fchunk_off.size(); c++)
             me_compute(me_frame[i][c]);
+        if (!me_retain_now) return;
         for (int t = 0; t < me_ntaps; t++)
             if (me_tap_layer[t] == i)
                 for (size_t c = 0; c < me_fchunk_off.size(); c++)
@@ -3612,15 +4339,133 @@ struct LoopMapRuntime::Impl : IGraphBuilder {
 
     void me_layer_kv(int i) { me_compute(me_kv[i]); }
 
-    void me_layer_query(int i) {
+    // Multiprocessor count for the sampler splits (CUDA reports the real
+    // device SM count, other backends use the planner default 128).
+    int sparse_sm_count() const {
+#if defined(LOOPMAP_USE_CUDA) && defined(LOOPMAP_CUDA_HOSTPIN)
+        if (be.name.rfind("CUDA", 0) == 0) {
+            int dev = 0;
+            if (be.name.size() > 4) {
+                try {
+                    dev = std::stoi(be.name.substr(4));
+                } catch (...) {
+                    dev = 0;
+                }
+            }
+            int sm = 0;
+            if (cudaDeviceGetAttribute(&sm, cudaDevAttrMultiProcessorCount,
+                                       dev) == cudaSuccess &&
+                sm > 0)
+                return sm;
+        }
+#endif
+        return 128;
+    }
+
+    void reset_sparse_session() {
+        sparse_step = 0;
+        for (auto& c : sparse_centroids) c.clear();
+    }
+
+    SparseSessionState local_sparse_session() const {
+        SparseSessionState s;
+        s.step = sparse_step;
+        s.centroids = sparse_centroids;
+        s.centroids.resize((size_t)m->meta.aa_depth);
+        return s;
+    }
+
+    void set_local_sparse_session(const SparseSessionState& s) {
+        sparse_step = s.step;
+        sparse_centroids = s.centroids;
+        sparse_centroids.resize((size_t)m->meta.aa_depth);
+    }
+
+    // Run the host sparse global-attention engine for one global block on
+    // this rank: Q is local, K/V are all ranks' tokens in original view/token
+    // order; the result is written back to st_attn_sp for the finish graphs.
+    void compute_sparse_attention(int layer) {
+        if (!sparse_active || !st_q_sp || !st_attn_sp) return;
+        const int global_views = sp_size > 1 ? sp_global : S;
+        const int n_local = Nagg * S;
+        const int n_global = Nagg * global_views;
+        const size_t q_n = (size_t)nh_agg * (size_t)n_local * (size_t)dh_agg;
+        const size_t kv_n = (size_t)nh_agg * (size_t)n_global * (size_t)dh_agg;
+        const size_t attn_n = (size_t)C * (size_t)n_local;
+        sp_q_host.resize(q_n);
+        sp_k_host.resize(kv_n);
+        sp_v_host.resize(kv_n);
+        sp_attn_host.resize(attn_n);
+        ggml_backend_tensor_get(st_q_sp, sp_q_host.data(), 0,
+                                q_n * sizeof(float));
+        ggml_tensor* k_src = sp_rank >= 0 ? sp_k : st_k;
+        ggml_tensor* v_src = sp_rank >= 0 ? sp_v : st_v;
+        ggml_backend_tensor_get(k_src, sp_k_host.data(), 0,
+                                kv_n * sizeof(float));
+        ggml_backend_tensor_get(v_src, sp_v_host.data(), 0,
+                                kv_n * sizeof(float));
+        // Upstream stores Q/K/V in bfloat16 on the accelerated path.
+        sparse_bf16_round_inplace(sp_q_host.data(), q_n);
+        sparse_bf16_round_inplace(sp_k_host.data(), kv_n);
+        sparse_bf16_round_inplace(sp_v_host.data(), kv_n);
+        SparseAttentionConfig cfg;
+        cfg.num_heads = nh_agg;
+        cfg.head_dim = dh_agg;
+        cfg.local_tokens = n_local;
+        cfg.tokens_per_view = Nagg;
+        cfg.patch_token_start = Ncr;
+        cfg.global_views = global_views;
+        cfg.num_candidates = global_views * (Nagg - Ncr);
+        cfg.exact_end = n_global;
+        cfg.budget = opts.sparse_budget;
+        cfg.min_sampled_keys = opts.min_sampled_keys;
+        cfg.warm_start_kmeans = opts.warm_start_kmeans;
+        cfg.step = sparse_step > 0 ? sparse_step : 1;
+        cfg.seed = opts.accelerate_seed + layer +
+                   (sp_size > 1 ? 1009 * sp_rank : 0);
+        cfg.sm_count = sparse_sm_count();
+        if (layer >= (int)sparse_centroids.size())
+            sparse_centroids.resize((size_t)layer + 1);
+        SparseAttentionStats st;
+        const bool ok = sparse_global_attention(
+            sp_q_host.data(), sp_k_host.data(), sp_v_host.data(),
+            sp_attn_host.data(), cfg, &sparse_centroids[(size_t)layer], &st);
+        if (!ok) {
+            log_error("sparse global attention failed at layer %d", layer);
+            sparse_failed = true;
+            return;
+        }
+        // Upstream attend_with_plan returns queries.dtype (bfloat16) and
+        // finish_block_inplace reads that BF16 attended tensor.
+        sparse_bf16_round_inplace(sp_attn_host.data(), attn_n);
+        if (layer == 0 || layer == m->meta.aa_depth - 1) {
+            log_info("sparse attn layer %d: clusters=%d budget=%d splits=%d "
+                     "max_keys=%d sampled=%d",
+                     layer, st.num_clusters, st.budget, st.num_splits,
+                     st.max_keys, st.sampled_keys_total);
+        }
+        ggml_backend_tensor_set(st_attn_sp, sp_attn_host.data(), 0,
+                                attn_n * sizeof(float));
         for (size_t c = 0; c < me_qchunk_off.size(); c++)
-            me_compute(me_q[i][c]);
+            me_compute(me_sp_qfinish[(size_t)layer][c]);
+    }
+
+    void me_layer_query(int i) {
+        if (i < (int)me_sparse_layer.size() && me_sparse_layer[(size_t)i]) {
+            for (size_t c = 0; c < me_qchunk_off.size(); c++)
+                me_compute(me_sp_qproj[(size_t)i][c]);
+            compute_sparse_attention(i);
+            return;
+        }
+        for (size_t c = 0; c < me_qchunk_off.size(); c++)
+            me_compute(me_q[(size_t)i][c]);
     }
 
     void me_layer_reg(int i) { me_compute(me_reg[i]); }
 
     // the inter-frame half of any tap this layer caches
     void me_layer_tapB(int i) {
+        if (!me_retain_now) return;
         for (int t = 0; t < me_ntaps; t++) {
             if (me_tap_layer[t] != i) continue;
             for (size_t c = 0; c < me_fchunk_off.size(); c++) {
@@ -3987,6 +4832,7 @@ struct LoopMapRuntime::Impl : IGraphBuilder {
         out.timing_ms["build_graphs"] = build_ms;
         out.passes.clear();
         out.signals.clear();
+        fill_weight_stats(out);
 
         DistRunHeader hdr{};
         hdr.version = 1;
@@ -4013,13 +4859,8 @@ struct LoopMapRuntime::Impl : IGraphBuilder {
                         return false;
                     }
                     if (state->backend != be.name ||
-                        state->f32_accuracy != opts.f32_accuracy ||
-                        state->memory_efficient != opts.memory_efficient ||
-                        state->parallel_ranks != sp_size ||
-                        state->chunk_tokens != opts.chunk_tokens ||
-                        state->host_offload_above_patches !=
-                            opts.host_offload_above_patches ||
-                        state->retained_outputs != opts.retained_outputs) {
+                        !state_schedule_matches(*state) ||
+                        state->parallel_ranks != sp_size) {
                         log_error("a resumed loop keeps its inference settings");
                         return false;
                     }
@@ -4106,6 +4947,7 @@ struct LoopMapRuntime::Impl : IGraphBuilder {
         }
 
         const auto t0 = now();
+        reset_sparse_session();
         if (!resuming_w) {
             const size_t view_elems = (size_t)3 * (size_t)H * (size_t)W;
             std::vector<size_t> counts(sp_size);
@@ -4136,6 +4978,49 @@ struct LoopMapRuntime::Impl : IGraphBuilder {
                 return false;
             if (!import_local_state(local_x0.data(), local_lat.data()))
                 return false;
+            // Restore the accelerated sparse session for each rank. Older
+            // states (or a non-sparse run) carry no/foreign sessions; those
+            // ranks reset instead of resuming with stale centroids.
+            const bool have_sessions =
+                is_root && state &&
+                state->sparse_sessions.size() == (size_t)sp_size;
+            if (is_root && state && !state->sparse_sessions.empty() &&
+                !have_sessions) {
+                log_warn("sparse session count %zu does not match %d ranks; "
+                         "resetting the accelerated session",
+                         state->sparse_sessions.size(), sp_size);
+            }
+            if (is_root) {
+                if (have_sessions) {
+                    set_local_sparse_session(state->sparse_sessions[0]);
+                } else {
+                    reset_sparse_session();
+                }
+                for (int r = 1; r < sp_size; r++) {
+                    std::vector<char> blob;
+                    if (have_sessions) {
+                        blob = serialize_sparse_session(
+                            state->sparse_sessions[(size_t)r]);
+                    }
+                    if (!sp_comm->send_blob_root_to_rank(
+                            r, blob.data(), blob.size()))
+                        return false;
+                }
+            } else {
+                std::vector<char> blob;
+                if (!sp_comm->recv_blob_from_root(blob)) return false;
+                if (blob.empty()) {
+                    reset_sparse_session();
+                } else {
+                    SparseSessionState s;
+                    if (!deserialize_sparse_session(blob, s)) {
+                        log_error("sequence-parallel: invalid sparse session "
+                                  "blob from rank 0");
+                        return false;
+                    }
+                    set_local_sparse_session(s);
+                }
+            }
             if (is_root) out.timing_ms["encode"] = 0.0;
         }
 
@@ -4144,6 +5029,9 @@ struct LoopMapRuntime::Impl : IGraphBuilder {
         int executed = 0;
         for (int step = first_step; step <= max_steps; step++) {
             executed = step;
+            me_retain_now = step_should_retain(step, max_steps, consecutive,
+                                               stopped, resuming_w, decode);
+            sparse_step = step;
             const bool want_signal = step >= 2 && !stopped;
             const auto tr0 = now();
             me_pass_begin(step);
@@ -4160,6 +5048,7 @@ struct LoopMapRuntime::Impl : IGraphBuilder {
                 }
                 me_layer_tapB(i);
             }
+            if (sparse_failed) return false;
             float cam_sum = 0.0f, pat_sum = 0.0f;
             me_pass_end(want_signal, &cam_sum, &pat_sum);
             float signal = 0.0f;
@@ -4168,7 +5057,7 @@ struct LoopMapRuntime::Impl : IGraphBuilder {
                 float sums[2] = {0.0f, 0.0f};
                 if (!sp_comm->allreduce_sum2(in, sums)) return false;
                 signal = sums[0] / (float)sp_global +
-                         sums[1] / (float)((Nagg - Ncr) * sp_global);
+                         sums[1] / (float)sp_global;
             }
             refine_ms += ms_between(tr0, now());
             bool is_endpoint = false;
@@ -4219,6 +5108,33 @@ struct LoopMapRuntime::Impl : IGraphBuilder {
                 return false;
             if (!sp_comm->gather_to_root(ll.data(), counts, lat_all))
                 return false;
+            // Gather each rank's sparse session (same order as the x0/latent
+            // collectives) so a later run_dist resume restores the exact
+            // warm-start centroids instead of resetting them.
+            const std::vector<char> local_ss =
+                serialize_sparse_session(local_sparse_session());
+            if (is_root) {
+                if (state) state->sparse_sessions.resize((size_t)sp_size);
+                SparseSessionState s0;
+                if (!deserialize_sparse_session(local_ss, s0)) return false;
+                if (state) state->sparse_sessions[0] = std::move(s0);
+                for (int r = 1; r < sp_size; r++) {
+                    std::vector<char> blob;
+                    if (!sp_comm->recv_blob_from_rank(r, blob)) return false;
+                    SparseSessionState s;
+                    if (!deserialize_sparse_session(blob, s)) {
+                        log_error("sequence-parallel: invalid sparse session "
+                                  "blob from rank %d; resetting it",
+                                  r);
+                        s = SparseSessionState();
+                    }
+                    if (state) state->sparse_sessions[(size_t)r] =
+                        std::move(s);
+                }
+            } else if (!sp_comm->send_blob_to_root(local_ss.data(),
+                                                   local_ss.size())) {
+                return false;
+            }
             if (is_root && state) {
                 state->n_views = sp_global;
                 state->height = H;
@@ -4239,6 +5155,15 @@ struct LoopMapRuntime::Impl : IGraphBuilder {
                 state->host_offload_above_patches =
                     opts.host_offload_above_patches;
                 state->retained_outputs = opts.retained_outputs;
+                state->accelerated = opts.accelerated;
+                state->accelerate_preset = opts.accelerate_preset;
+                state->sparse_budget = opts.sparse_budget;
+                state->dense_token_threshold = opts.dense_token_threshold;
+                state->min_sampled_keys = opts.min_sampled_keys;
+                state->warm_start_kmeans = opts.warm_start_kmeans;
+                state->accelerate_seed = opts.accelerate_seed;
+                state->memory_preset = opts.memory_preset;
+                state->quantize_weights = opts.quantize_weights;
                 state->backend = be.name;
                 const size_t n = x0_all.size() / sizeof(float);
                 state->x0.resize(n);
@@ -4262,7 +5187,7 @@ struct LoopMapRuntime::Impl : IGraphBuilder {
     bool export_local_state(std::vector<float>& x0,
                             std::vector<float>& latent) {
         const size_t n = (size_t)C * (size_t)Nagg * (size_t)S;
-        if (opts.memory_efficient) {
+        if (uses_chunked_schedule()) {
             if (!me_built) return false;
             if (me_offload) {
                 x0 = me_x0_host;
@@ -4288,7 +5213,7 @@ struct LoopMapRuntime::Impl : IGraphBuilder {
 
     bool import_local_state(const float* x0, const float* latent) {
         const size_t n = (size_t)C * (size_t)Nagg * (size_t)S;
-        if (opts.memory_efficient) {
+        if (uses_chunked_schedule()) {
             if (!me_built) return false;
             if (me_offload) {
                 std::copy(x0, x0 + n, me_x0_host.begin());
@@ -4338,6 +5263,98 @@ struct LoopMapRuntime::Impl : IGraphBuilder {
         return import_local_state(x0, latent);
     }
 
+    // LoopMapper._state_settings equivalent for the C++ schedule fields: a
+    // resumed loop must keep the exact same model/schedule configuration
+    // (including W8A16 quantization and the accelerated preset/fields).
+    bool state_schedule_matches(const LoopMapState& state) const {
+        return state.f32_accuracy == opts.f32_accuracy &&
+               state.memory_efficient == opts.memory_efficient &&
+               state.accelerated == opts.accelerated &&
+               state.accelerate_preset == opts.accelerate_preset &&
+               state.sparse_budget == opts.sparse_budget &&
+               state.dense_token_threshold == opts.dense_token_threshold &&
+               state.min_sampled_keys == opts.min_sampled_keys &&
+               state.warm_start_kmeans == opts.warm_start_kmeans &&
+               state.accelerate_seed == opts.accelerate_seed &&
+               state.memory_preset == opts.memory_preset &&
+               state.quantize_weights == opts.quantize_weights &&
+               state.chunk_tokens == opts.chunk_tokens &&
+               state.host_offload_above_patches ==
+                   opts.host_offload_above_patches &&
+               state.retained_outputs == opts.retained_outputs;
+    }
+
+    // Export this runtime's (or every in-process rank's) sparse session into
+    // the loop state (upstream LoopState._accelerated_session).
+    void export_sparse_sessions(LoopMapState* state) {
+        if (!state) return;
+        const int nL = m->meta.aa_depth;
+        auto fill = [nL](const Impl* src, SparseSessionState& dst) {
+            dst.step = src->sparse_step;
+            dst.centroids = src->sparse_centroids;
+            dst.centroids.resize((size_t)nL);
+        };
+        if (sp_size > 1 && sp_rank == 0 && (int)sp_peers.size() == sp_size) {
+            state->sparse_sessions.resize((size_t)sp_size);
+            for (int r = 0; r < sp_size; r++)
+                fill(sp_peers[(size_t)r],
+                     state->sparse_sessions[(size_t)r]);
+        } else {
+            state->sparse_sessions.resize(1);
+            fill(this, state->sparse_sessions[0]);
+        }
+    }
+
+    void import_sparse_sessions(const LoopMapState* state) {
+        const int nL = m->meta.aa_depth;
+        if (!state || state->sparse_sessions.empty()) {
+            if (sp_size > 1 && (int)sp_peers.size() == sp_size) {
+                for (int r = 0; r < sp_size; r++)
+                    sp_peers[(size_t)r]->reset_sparse_session();
+            } else {
+                reset_sparse_session();
+            }
+            return;
+        }
+        if (sp_size > 1 && sp_rank == 0 && (int)sp_peers.size() == sp_size) {
+            for (int r = 0; r < sp_size; r++) {
+                Impl* p = sp_peers[(size_t)r];
+                if (r < (int)state->sparse_sessions.size()) {
+                    const auto& s = state->sparse_sessions[(size_t)r];
+                    if (s.step < 0) {
+                        p->reset_sparse_session();
+                    } else {
+                        p->sparse_step = s.step;
+                        p->sparse_centroids = s.centroids;
+                        p->sparse_centroids.resize((size_t)nL);
+                    }
+                } else {
+                    p->reset_sparse_session();
+                }
+            }
+        } else {
+            const auto& s = state->sparse_sessions[0];
+            if (s.step < 0) {
+                reset_sparse_session();
+            } else {
+                sparse_step = s.step;
+                sparse_centroids = s.centroids;
+                sparse_centroids.resize((size_t)nL);
+            }
+        }
+    }
+
+    void fill_weight_stats(LoopMapOutputs& out) const {
+        out.weights_buffer_bytes = weights_buffer_bytes_;
+        out.w8a16_resident_bytes = w8a16_resident_bytes_;
+        out.w8a16_f16_bytes = w8a16_f16_bytes_;
+        size_t free_b = 0, total_b = 0;
+        ggml_backend_dev_t dev = ggml_backend_get_device(be.handle);
+        if (dev) ggml_backend_dev_memory(dev, &free_b, &total_b);
+        out.device_free_bytes = free_b;
+        out.device_total_bytes = total_b;
+    }
+
     bool finish_state(LoopMapState* state, int executed, int stop_step,
                       bool stopped, int consecutive,
                       const LoopMapOutputs& out) {
@@ -4360,8 +5377,41 @@ struct LoopMapRuntime::Impl : IGraphBuilder {
         state->chunk_tokens = opts.chunk_tokens;
         state->host_offload_above_patches = opts.host_offload_above_patches;
         state->retained_outputs = opts.retained_outputs;
+        state->accelerated = opts.accelerated;
+        state->accelerate_preset = opts.accelerate_preset;
+        state->sparse_budget = opts.sparse_budget;
+        state->dense_token_threshold = opts.dense_token_threshold;
+        state->min_sampled_keys = opts.min_sampled_keys;
+        state->warm_start_kmeans = opts.warm_start_kmeans;
+        state->accelerate_seed = opts.accelerate_seed;
+        state->memory_preset = opts.memory_preset;
+        state->quantize_weights = opts.quantize_weights;
         state->backend = be.name;
+        export_sparse_sessions(state);
         return export_state_vectors(state->x0, state->latent);
+    }
+
+    // adaptive_stopping.AdaptiveStopping.can_be_endpoint for B = 1: whether
+    // the current pass could be selected as an endpoint before its signal is
+    // evaluated. Used by the upstream automatic retained-outputs schedule.
+    bool step_can_be_endpoint(int step, int max_steps, int consecutive,
+                              bool stopped) const {
+        if (stopped) return false;
+        if (step == max_steps) return true;
+        return step >= 2 && opts.cutoff > 0.0f &&
+               (opts.patience == 1 || consecutive + 1 >= opts.patience);
+    }
+
+    bool step_should_retain(int step, int max_steps, int consecutive,
+                            bool stopped, bool resuming,
+                            const std::vector<int>& decode) const {
+        if (opts.retained_outputs >= 0) return true;  // explicit C++ mode
+        if (!uses_chunked_schedule()) return true;
+        const bool in_decode =
+            std::binary_search(decode.begin(), decode.end(), step);
+        const bool last_of_resumed = resuming && step == max_steps;
+        return step_can_be_endpoint(step, max_steps, consecutive, stopped) ||
+               in_decode || last_of_resumed;
     }
 
     bool run_sp(const float* imgs, LoopMapState* state, bool resuming,
@@ -4388,10 +5438,12 @@ struct LoopMapRuntime::Impl : IGraphBuilder {
             out.signals = state->signals;
             if (!import_state_vectors(state->x0.data(), state->latent.data()))
                 return false;
+            import_sparse_sessions(state);
             out.timing_ms["encode"] = 0.0;
         } else {
             for (int r = 0; r < sp_size; r++) {
                 Impl* p = sp_peers[r];
+                p->reset_sparse_session();
                 p->me_encode(imgs + (size_t)p->sp_offset * 3 * H * W);
             }
             const auto t1 = now();
@@ -4407,6 +5459,12 @@ struct LoopMapRuntime::Impl : IGraphBuilder {
         const int nL = m->meta.aa_depth;
         for (int step = first_step; step <= max_steps; step++) {
             executed = step;
+            const bool retain_now = step_should_retain(
+                step, max_steps, consecutive, stopped, resuming, decode);
+            for (int r = 0; r < sp_size; r++) {
+                sp_peers[r]->me_retain_now = retain_now;
+                sp_peers[r]->sparse_step = step;
+            }
             const bool want_signal = step >= 2 && !stopped;
             const auto tr0 = now();
             for (int r = 0; r < sp_size; r++) sp_peers[r]->me_pass_begin(step);
@@ -4427,6 +5485,8 @@ struct LoopMapRuntime::Impl : IGraphBuilder {
                 }
                 for (int r = 0; r < sp_size; r++) sp_peers[r]->me_layer_tapB(i);
             }
+            for (int r = 0; r < sp_size; r++)
+                if (sp_peers[r]->sparse_failed) return false;
             // every rank reduces its own views; the P = 1 means need the
             // GLOBAL sums, so the driver adds them up (the python gathers the
             // per-token RMSEs for exactly this reason)
@@ -4439,7 +5499,7 @@ struct LoopMapRuntime::Impl : IGraphBuilder {
             }
             const float signal =
                 cam_sum / (float)sp_global +
-                pat_sum / (float)((Nagg - Ncr) * sp_global);
+                pat_sum / (float)sp_global;
             refine_ms += ms_between(tr0, now());
 
             bool is_endpoint = false;
@@ -4503,8 +5563,10 @@ struct LoopMapRuntime::Impl : IGraphBuilder {
             out.signals = state->signals;
             if (!import_state_vectors(state->x0.data(), state->latent.data()))
                 return false;
+            import_sparse_sessions(state);
             out.timing_ms["encode"] = 0.0;
         } else {
+            reset_sparse_session();
             me_encode(imgs);
             const auto t1 = now();
             out.timing_ms["encode"] = ms_between(t0, t1);
@@ -4518,16 +5580,20 @@ struct LoopMapRuntime::Impl : IGraphBuilder {
         double refine_ms = 0.0, decode_ms = 0.0;
         for (int step = first_step; step <= max_steps; step++) {
             executed = step;
-            // The taps of a step are kept whatever it decodes (the python loop
-            // passes retained_outputs="dense" for every step); what a step
-            // RETAINS is the retained_outputs option, not the decode schedule.
+            // Upstream automatic retained outputs: capture the cached taps
+            // only on passes that can be an endpoint or are decoded; the
+            // explicit C++ retained_outputs modes keep their fixed layout.
+            me_retain_now = step_should_retain(step, max_steps, consecutive,
+                                               stopped, resuming, decode);
+            sparse_step = step;
             const bool want_signal = step >= 2 && !stopped;
             float cam_sum = 0.0f, pat_sum = 0.0f;
             const auto tr0 = now();
             me_refine_pass(step, want_signal, &cam_sum, &pat_sum);
+            if (sparse_failed) return false;
             refine_ms += ms_between(tr0, now());
             const float signal =
-                cam_sum / (float)S + pat_sum / (float)((Nagg - Ncr) * S);
+                cam_sum / (float)S + pat_sum / (float)S;
 
             bool is_endpoint = false;
             if (want_signal) {
@@ -4679,6 +5745,7 @@ struct LoopMapRuntime::Impl : IGraphBuilder {
 
     bool run_state(const float* imgs, LoopMapState* state,
                    LoopMapOutputs& out) {
+        fill_weight_stats(out);
         if (sp_comm) return run_dist(imgs, state, out);
         const bool resuming = state && state->steps_done > 0;
         if (state) {
@@ -4704,13 +5771,8 @@ struct LoopMapRuntime::Impl : IGraphBuilder {
                 const int ranks =
                     sp_size > 1 ? sp_size : opts.sequence_parallel;
                 if (state->backend != be.name ||
-                    state->f32_accuracy != opts.f32_accuracy ||
-                    state->memory_efficient != opts.memory_efficient ||
-                    state->parallel_ranks != ranks ||
-                    state->chunk_tokens != opts.chunk_tokens ||
-                    state->host_offload_above_patches !=
-                        opts.host_offload_above_patches ||
-                    state->retained_outputs != opts.retained_outputs) {
+                    !state_schedule_matches(*state) ||
+                    state->parallel_ranks != ranks) {
                     log_error("a resumed loop keeps its inference settings");
                     return false;
                 }
@@ -4749,11 +5811,12 @@ struct LoopMapRuntime::Impl : IGraphBuilder {
             }
         }
         if (sp_size > 1) return run_sp(imgs, state, resuming, out);
-        if (opts.memory_efficient) return run_me(imgs, state, resuming, out);
+        if (uses_chunked_schedule()) return run_me(imgs, state, resuming, out);
         return run_plain(imgs, state, resuming, out);
     }
 
     bool run(const float* imgs, LoopMapOutputs& out) {
+        fill_weight_stats(out);
         return run_state(imgs, nullptr, out);
     }
 
@@ -4849,6 +5912,32 @@ struct LoopMapRuntime::Impl : IGraphBuilder {
                       (double)opts.cutoff);
             return false;
         }
+        if (opts.accelerated) {
+            if (!std::isfinite(opts.sparse_budget) ||
+                opts.sparse_budget <= 0.0f || opts.sparse_budget > 1.0f) {
+                log_error("accelerate.budget must be a finite float in (0, 1], "
+                          "got %g", (double)opts.sparse_budget);
+                return false;
+            }
+            if (opts.dense_token_threshold < 0) {
+                log_error("accelerate.dense_token_threshold must be >= 0, "
+                          "got %d", opts.dense_token_threshold);
+                return false;
+            }
+            if (opts.min_sampled_keys < 2) {
+                log_error("accelerate.min_sampled_keys must be >= 2, got %d",
+                          opts.min_sampled_keys);
+                return false;
+            }
+        }
+        if ((uses_chunked_schedule() || opts.sequence_parallel > 1) &&
+            opts.chunk_tokens <= 0) {
+            // Upstream unchunked_memory_for_tokens: one tile covering every
+            // local token, at least MIN_CHUNK_TOKENS (8192).
+            const long long tokens = (long long)Nagg * (long long)S;
+            opts.chunk_tokens = (int)std::min<long long>(
+                std::max<long long>(8192, tokens), 1000000000LL);
+        }
         for (int s : opts.decode_steps) {
             if (s < 1 || s > opts.max_steps) {
                 log_error("decode_steps entry %d outside [1, max_steps=%d]", s,
@@ -4939,6 +6028,10 @@ struct LoopMapRuntime::Impl : IGraphBuilder {
         const auto build_t0 = std::chrono::steady_clock::now();
         if (weights_from) {
             wt = weights_from->wt;
+            w8_scale_wt = weights_from->w8_scale_wt;
+            weights_buffer_bytes_ = weights_from->weights_buffer_bytes_;
+            w8a16_resident_bytes_ = weights_from->w8a16_resident_bytes_;
+            w8a16_f16_bytes_ = weights_from->w8a16_f16_bytes_;
         } else if (!stage_weights()) {
             log_error("loopmap: weight staging failed");
             return false;
@@ -5087,10 +6180,14 @@ void LoopMapRuntime::set_decode_steps(const std::vector<int>& steps) {
     impl_->set_decode_steps(steps);
 }
 
-// ---- loop-state file serialization (little-endian binary, version 1) ----
+// ---- loop-state file serialization (little-endian binary) ----
+// Version 2 adds the accelerated/W8A16 schedule settings, the resolved
+// preset names and the accelerated sparse-attention session(s). Version 1
+// files (the pre-08f4522 layout) remain readable with default settings.
 namespace {
 
-constexpr char kLoopStateMagic[8] = {'L', 'M', 'A', 'P', 'S', 'T', '0', '1'};
+constexpr char kLoopStateMagicV1[8] = {'L', 'M', 'A', 'P', 'S', 'T', '0', '1'};
+constexpr char kLoopStateMagicV2[8] = {'L', 'M', 'A', 'P', 'S', 'T', '0', '2'};
 
 bool w_bytes(FILE* f, const void* p, size_t n) {
     return n == 0 || fwrite(p, 1, n, f) == n;
@@ -5106,6 +6203,16 @@ bool w_u64(FILE* f, uint64_t v) { return w_bytes(f, &v, sizeof(v)); }
 bool r_u64(FILE* f, uint64_t& v) { return r_bytes(f, &v, sizeof(v)); }
 bool w_f32(FILE* f, float v) { return w_bytes(f, &v, sizeof(v)); }
 bool r_f32(FILE* f, float& v) { return r_bytes(f, &v, sizeof(v)); }
+bool w_str(FILE* f, const std::string& s) {
+    return w_u32(f, (uint32_t)s.size()) &&
+           w_bytes(f, s.data(), s.size());
+}
+bool r_str(FILE* f, std::string& s, uint32_t max_len = 1024) {
+    uint32_t n = 0;
+    if (!r_u32(f, n) || n > max_len) return false;
+    s.resize(n);
+    return r_bytes(f, s.data(), s.size());
+}
 
 }  // namespace
 
@@ -5115,31 +6222,52 @@ bool save_loopmap_state(const LoopMapState& state, const std::string& path) {
         log_error("cannot write loop state %s", path.c_str());
         return false;
     }
-    bool ok = w_bytes(f, kLoopStateMagic, sizeof(kLoopStateMagic)) &&
-              w_u32(f, 1u) &&
-              w_i32(f, state.n_views) && w_i32(f, state.height) &&
-              w_i32(f, state.width) && w_i32(f, state.steps_done) &&
-              w_i32(f, state.stop_step) &&
-              w_i32(f, state.stopped ? 1 : 0) &&
-              w_i32(f, state.consecutive_hits) &&
-              w_f32(f, state.cutoff) && w_i32(f, state.patience) &&
-              w_i32(f, state.embed_dim) && w_i32(f, state.patch_size) &&
-              w_i32(f, state.f32_accuracy ? 1 : 0) &&
-              w_i32(f, state.memory_efficient ? 1 : 0) &&
-              w_i32(f, state.parallel_ranks) &&
-              w_i32(f, state.chunk_tokens) &&
-              w_i32(f, state.host_offload_above_patches) &&
-              w_i32(f, state.retained_outputs) &&
-              w_u32(f, (uint32_t)state.backend.size()) &&
-              w_bytes(f, state.backend.data(), state.backend.size()) &&
-              w_u64(f, state.signals.size()) &&
-              w_u64(f, state.x0.size()) &&
-              w_u64(f, state.latent.size()) &&
-              w_bytes(f, state.signals.data(),
-                      state.signals.size() * sizeof(float)) &&
-              w_bytes(f, state.x0.data(), state.x0.size() * sizeof(float)) &&
-              w_bytes(f, state.latent.data(),
-                      state.latent.size() * sizeof(float));
+    bool ok =
+        w_bytes(f, kLoopStateMagicV2, sizeof(kLoopStateMagicV2)) &&
+        w_u32(f, 2u) &&
+        w_i32(f, state.n_views) && w_i32(f, state.height) &&
+        w_i32(f, state.width) && w_i32(f, state.steps_done) &&
+        w_i32(f, state.stop_step) && w_i32(f, state.stopped ? 1 : 0) &&
+        w_i32(f, state.consecutive_hits) &&
+        w_f32(f, state.cutoff) && w_i32(f, state.patience) &&
+        w_i32(f, state.embed_dim) && w_i32(f, state.patch_size) &&
+        w_i32(f, state.f32_accuracy ? 1 : 0) &&
+        w_i32(f, state.memory_efficient ? 1 : 0) &&
+        w_i32(f, state.parallel_ranks) &&
+        w_i32(f, state.chunk_tokens) &&
+        w_i32(f, state.host_offload_above_patches) &&
+        w_i32(f, state.retained_outputs) &&
+        w_i32(f, state.accelerated ? 1 : 0) &&
+        w_i32(f, state.accelerate_seed) &&
+        w_i32(f, state.dense_token_threshold) &&
+        w_i32(f, state.min_sampled_keys) &&
+        w_i32(f, state.warm_start_kmeans ? 1 : 0) &&
+        w_i32(f, state.quantize_weights ? 1 : 0) &&
+        w_f32(f, state.sparse_budget) &&
+        w_str(f, state.accelerate_preset) &&
+        w_str(f, state.memory_preset) &&
+        w_str(f, state.backend) &&
+        w_u64(f, state.signals.size()) &&
+        w_u64(f, state.x0.size()) &&
+        w_u64(f, state.latent.size()) &&
+        w_bytes(f, state.signals.data(),
+                state.signals.size() * sizeof(float)) &&
+        w_bytes(f, state.x0.data(), state.x0.size() * sizeof(float)) &&
+        w_bytes(f, state.latent.data(),
+                state.latent.size() * sizeof(float));
+    if (ok) {
+        ok = w_u32(f, (uint32_t)state.sparse_sessions.size());
+        for (const auto& sess : state.sparse_sessions) {
+            if (!ok) break;
+            ok = w_i32(f, sess.step) &&
+                 w_u32(f, (uint32_t)sess.centroids.size());
+            for (const auto& c : sess.centroids) {
+                if (!ok) break;
+                ok = w_u64(f, c.size()) &&
+                     w_bytes(f, c.data(), c.size() * sizeof(float));
+            }
+        }
+    }
     if (fclose(f) != 0) ok = false;
     if (!ok) log_error("short write on loop state %s", path.c_str());
     return ok;
@@ -5157,25 +6285,46 @@ bool load_loopmap_state(const std::string& path, LoopMapState& state) {
         rewind(f);
     }
     char magic[8];
-    uint32_t version = 0, backend_len = 0;
+    uint32_t version = 0;
     int32_t iv[16] = {0};
     float cutoff = 0.2f;
     uint64_t counts[3] = {0, 0, 0};
-    bool ok = r_bytes(f, magic, sizeof(magic)) &&
-              memcmp(magic, kLoopStateMagic, sizeof(magic)) == 0 &&
-              r_u32(f, version) && version == 1u &&
-              r_i32(f, iv[0]) && r_i32(f, iv[1]) && r_i32(f, iv[2]) &&
-              r_i32(f, iv[3]) && r_i32(f, iv[4]) && r_i32(f, iv[5]) &&
-              r_i32(f, iv[6]) && r_f32(f, cutoff) && r_i32(f, iv[7]) &&
-              r_i32(f, iv[8]) && r_i32(f, iv[9]) && r_i32(f, iv[10]) &&
-              r_i32(f, iv[11]) && r_i32(f, iv[12]) && r_i32(f, iv[13]) &&
-              r_i32(f, iv[14]) && r_i32(f, iv[15]) &&
-              r_u32(f, backend_len) && backend_len <= 1024;
-    std::string backend;
-    if (ok) {
-        backend.resize(backend_len);
-        ok = r_bytes(f, backend.data(), backend.size());
+    bool ok = r_bytes(f, magic, sizeof(magic));
+    const bool is_v2 = ok && memcmp(magic, kLoopStateMagicV2, 8) == 0;
+    const bool is_v1 = ok && memcmp(magic, kLoopStateMagicV1, 8) == 0;
+    ok = ok && (is_v1 || is_v2);
+    if (!ok) {
+        fclose(f);
+        log_error("invalid loop state file %s", path.c_str());
+        return false;
     }
+    ok = r_u32(f, version) && version == (is_v2 ? 2u : 1u) &&
+         r_i32(f, iv[0]) && r_i32(f, iv[1]) && r_i32(f, iv[2]) &&
+         r_i32(f, iv[3]) && r_i32(f, iv[4]) && r_i32(f, iv[5]) &&
+         r_i32(f, iv[6]) && r_f32(f, cutoff) && r_i32(f, iv[7]) &&
+         r_i32(f, iv[8]) && r_i32(f, iv[9]) && r_i32(f, iv[10]) &&
+         r_i32(f, iv[11]) && r_i32(f, iv[12]) && r_i32(f, iv[13]) &&
+         r_i32(f, iv[14]) && r_i32(f, iv[15]);
+    // v2 extras
+    bool accelerated = false, warm_start = true, quantize = false;
+    int32_t accel_seed = 31, dense_thr = 53248, min_keys = 2560;
+    float budget = 0.01f;
+    std::string accel_preset = "off", mem_preset = "off";
+    if (ok && is_v2) {
+        int32_t a = 0, ws = 1, q = 0;
+        ok = r_i32(f, a) && r_i32(f, accel_seed) &&
+             r_i32(f, dense_thr) && r_i32(f, min_keys) &&
+             r_i32(f, ws) && r_i32(f, q);
+        if (ok) {
+            accelerated = a != 0;
+            warm_start = ws != 0;
+            quantize = q != 0;
+        }
+        if (ok) ok = r_f32(f, budget);
+        if (ok) ok = r_str(f, accel_preset) && r_str(f, mem_preset);
+    }
+    std::string backend;
+    if (ok) ok = r_str(f, backend, 1024);
     if (ok) {
         ok = r_u64(f, counts[0]) && r_u64(f, counts[1]) &&
              r_u64(f, counts[2]);
@@ -5206,6 +6355,15 @@ bool load_loopmap_state(const std::string& path, LoopMapState& state) {
         state.chunk_tokens = iv[13];
         state.host_offload_above_patches = iv[14];
         state.retained_outputs = iv[15];
+        state.accelerated = accelerated;
+        state.accelerate_seed = accel_seed;
+        state.dense_token_threshold = dense_thr;
+        state.min_sampled_keys = min_keys;
+        state.warm_start_kmeans = warm_start;
+        state.quantize_weights = quantize;
+        state.sparse_budget = budget;
+        state.accelerate_preset = accel_preset;
+        state.memory_preset = mem_preset;
         state.backend = std::move(backend);
         state.signals.resize((size_t)counts[0]);
         state.x0.resize((size_t)counts[1]);
@@ -5215,6 +6373,29 @@ bool load_loopmap_state(const std::string& path, LoopMapState& state) {
              r_bytes(f, state.x0.data(), state.x0.size() * sizeof(float)) &&
              r_bytes(f, state.latent.data(),
                      state.latent.size() * sizeof(float));
+        if (ok && is_v2) {
+            uint32_t n_sessions = 0;
+            ok = r_u32(f, n_sessions) && n_sessions <= 4096;
+            for (uint32_t s = 0; ok && s < n_sessions; s++) {
+                SparseSessionState sess;
+                int32_t step = 0;
+                uint32_t n_layers = 0;
+                ok = r_i32(f, step) && r_u32(f, n_layers) &&
+                     n_layers <= 4096;
+                sess.step = step;
+                sess.centroids.resize(n_layers);
+                for (uint32_t l = 0; ok && l < n_layers; l++) {
+                    uint64_t cnt = 0;
+                    ok = r_u64(f, cnt) && cnt <= (1ull << 28);
+                    if (ok) {
+                        sess.centroids[l].resize((size_t)cnt);
+                        ok = r_bytes(f, sess.centroids[l].data(),
+                                     (size_t)cnt * sizeof(float));
+                    }
+                }
+                if (ok) state.sparse_sessions.push_back(std::move(sess));
+            }
+        }
         if (ok && (state.n_views < 1 || state.height < 1 || state.width < 1 ||
                    state.steps_done < 0 || state.consecutive_hits < 0 ||
                    state.patience < 1 || !std::isfinite(state.cutoff) ||

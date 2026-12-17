@@ -1,0 +1,65 @@
+{
+  "geometry": {
+    "S": 2,
+    "H": 336,
+    "W": 512
+  },
+  "device": "cuda",
+  "torch_device": "cuda",
+  "gguf": "models/gguf/loopmap-f16.gguf",
+  "repeats": 3,
+  "warmup": 1,
+  "rounds": 3,
+  "cpp_f32_accuracy": false,
+  "upstream_schedule": true,
+  "cpp_schedule": "upstream-auto",
+  "torch_autocast": "bf16 (official)",
+  "torch_tf32": {
+    "matmul": true,
+    "cudnn": true
+  },
+  "torch_tier_gguf": null,
+  "executed_steps": [
+    11,
+    11,
+    11
+  ],
+  "torch_executed_steps": [
+    11,
+    11,
+    11
+  ],
+  "cpp_ms": {
+    "best": 281.5154,
+    "rounds": [
+      281.5154,
+      284.9493,
+      286.2339
+    ]
+  },
+  "torch_ms": {
+    "best": 224.3256378173828,
+    "rounds": [
+      226.0070343017578,
+      224.3256378173828,
+      226.47293090820312
+    ]
+  },
+  "speedup_vs_torch": 0.7968503244134524,
+  "clocks": {
+    "locked": false,
+    "detail": "The current user does not have permission to change clocks for GPU 00000000:01:00.0.\nTerminating early due to previous errors."
+  },
+  "sm_clock_samples_mhz": [
+    2730,
+    2730,
+    2730,
+    2730,
+    2730,
+    2730
+  ],
+  "cpp_w8a16_arm": "native-mmq",
+  "cpp_env": {
+    "LOOPMAP_W8A16_MMQ": "1"
+  }
+}

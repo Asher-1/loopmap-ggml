@@ -43,7 +43,6 @@ from mapanything_min.cropping import crop_resize_if_necessary  # noqa: E402
 from recon_lib import (  # noqa: E402
     chart_cloud,
     chart_depth,
-    chart_metrics,
     cloud_metrics,
     depth_metrics,
     load_wai_scene,
@@ -100,6 +99,11 @@ def run_cpp_loopmap(cli: str, gguf: str, imgs_f: np.ndarray, device: str):
             device,
             "--out-prefix",
             prefix,
+            "--accelerate",
+            "off",
+            "--memory-efficient",
+            "off",
+            "--no-quantize-weights",
         ]
         proc = subprocess.run(
             cmd,
@@ -293,35 +297,6 @@ def main() -> None:
         "rot_deg",
         "trans_m",
     ]
-
-    # the official-bench metrics chart (the third comparison figure): the
-    # official md is this repo's own table, so parse it here instead of
-    # MultiViewRecon's parse_official_md (which expects its column layout)
-    official_md = Path(args.results_dir) / "bench_official_eth3d.md"
-    if official_md.exists():
-        official: dict[str, dict[str, float]] = {}
-        header: list[str] = []
-        for line in official_md.read_text().splitlines():
-            if not line.startswith("|"):
-                continue
-            cells = [c.strip() for c in line.strip("|").split("|")]
-            if cells and cells[0] == "metric":
-                header = [c for c in cells[1:] if c in ("torch", "cpp")]
-            elif header and len(cells) >= len(header) + 1:
-                try:
-                    vals = [float(v) for v in cells[1 : 1 + len(header)]]
-                except ValueError:
-                    continue
-                official[cells[0]] = dict(zip(header, vals, strict=False))
-        if official:
-            chart_metrics(
-                official,
-                out_dir / "recon_metrics_comparison.png",
-                title=(
-                    "official ETH3D dense-n-view protocol: "
-                    "torch bf16 vs cpp gguf"
-                ),
-            )
 
     lines = [
         f"# loopmap reconstruction comparison — scene `{args.scene}`, "

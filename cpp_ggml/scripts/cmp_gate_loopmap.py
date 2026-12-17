@@ -32,9 +32,50 @@ import numpy as np
 # with ~2-3x headroom, so a cell that regresses still fails.
 #
 # MEASURED FLOORS (max_rel, 1% denominator floor):
-#   tier   signal   pose_enc  c2w      intrins  depth    points
-#   f16    2.6e-3   5.2e-3    1.2e-2   1.1e-4   3.1e-4   2.7e-2
-#   q8_0   1.3e-1   1.3e-1    5.4e-1   5.3e-3   7.6e-3   5.5e-1
+#   tier    signal   pose_enc  c2w      intrins  depth    points
+#   f16     2.6e-3   5.2e-3    1.2e-2   1.1e-4   3.1e-4   2.7e-2
+#   q8_0    1.3e-1   1.3e-1    5.4e-1   5.3e-3   7.6e-3   5.5e-1
+#   w8a16   3.13e-2  5.31e-2   2.48e-1  5.90e-4  3.47e-3  4.37e-1
+#   sparse  1.2e-1   2.0e-1    4.5e-1   1.4e-3   9.8e-3   5.4e-1
+#
+# The w8a16 and sparse rows are the GPU upstream-schedule runs (torch default
+# LoopMapper auto vs C++ default auto: balanced dense + single-tile plain/ME
+# inventory + W8A16 Q8_0 resident trunk weights; and accelerate='sparse' with
+# budget=0.5, min_sampled_keys=64, dense_token_threshold=0), max over
+# CUDA/Vulkan x {parity, fast} x the three gate modes
+# (scripts/e2e_schedule_gate.sh; 2026-12-17). The C++ sparse
+# kernel uses its own deterministic RNG (no torch Philox stream), so its
+# sampled masks differ from torch's; the floor measures the resulting sampled
+# attention spread, not a bit-level plan match.  Tolerances are ~2x the
+# measured floors (down from the previous ~2.5x; the earlier w8a16 table was
+# also based on stale floors and let a 6e-2 c2w / 1.2e-1 points resident-vs-
+# oldstage implementation bug pass unnoticed).  w8a16: pose 0.11 / c2w 0.65 /
+# intrinsics 1.2e-3 / depth 7.0e-3 / points 0.88 / signal 6.3e-2.  c2w keeps
+# 0.65 because a fixed 11-pass run reaches 0.59 on the near-zero rotation
+# residue (the normalized rms/abs gates below stay at ~1.5-1.8x margin there);
+# sparse
+# pose 0.5 / c2w 1.1 / intrinsics 3.5e-3 / depth 2.5e-2 / points 1.4 /
+# signal 0.30.
+#
+# W8A16 extra normalized gates (TOL_NORM; see the w8a16_tolerance report):
+# max_rel divides by 1% of the tensor max, which deliberately avoids blowing
+# up near-zero components but also caps the sensitivity to an absolute
+# perturbation at 100x the tensor scale.  The w8a16 tier therefore ALSO checks
+# two scale-relative metrics on every tensor/signal:
+#   rms_rel     = ||ref - cpp||_2 / ||ref||_2
+#   max_abs_rel = max|ref - cpp| / max|ref|
+# Calibrated floors over the same CUDA/Vulkan x parity/fast x modes matrix:
+#   metric       signal   pose_enc  c2w      intrins  depth    points
+#   rms_rel      1.29e-2  4.82e-3   1.98e-3  2.54e-4  1.81e-3  2.90e-3
+#   max_abs_rel  1.47e-2  6.38e-3   5.09e-3  5.89e-4  3.35e-3  5.49e-3
+# Thresholds are ~2x those floors; they are the primary physical error bounds
+# while max_rel remains as the historical denominator-floor regression guard.
+#
+# The W8A16 resident-vs-old-staging invariant is a separate, exact gate: both
+# paths compute the same per-output-channel int8 weights and must produce the
+# same GEMM inputs, so scripts/bench_w8a16.py requires bit-exact equality
+# (max_rel == 0, zero tolerance) instead of hiding an accumulation/scale bug
+# inside the tolerances above.
 #
 # The rows are the CPU floor over the three modes. The K-quant tiers (q6_K,
 # q5_K) were removed together with their converter support: their rounding
@@ -78,6 +119,47 @@ TOL = {
         "points": 1.2,
         "signal": 3e-1,
     },
+    "w8a16": {
+        "pose_enc": 1.1e-1,
+        "c2w": 6.5e-1,
+        "intrinsics": 1.2e-3,
+        "depth": 7.0e-3,
+        "points": 8.8e-1,
+        "signal": 6.3e-2,
+    },
+    "sparse": {
+        "pose_enc": 5.0e-1,
+        "c2w": 1.1,
+        "intrinsics": 3.5e-3,
+        "depth": 2.5e-2,
+        "points": 1.4,
+        "signal": 3.0e-1,
+    },
+}
+
+# Scale-relative gates for tiers whose upstream-schedule floor is dominated by
+# a legitimate reference-vs-backend precision difference (W8A16 report:
+# benchmarks/results/w8a16_tolerance.md).  Thresholds are ~2x the measured
+# CUDA/Vulkan x parity/fast x modes floors.
+TOL_NORM = {
+    "w8a16": {
+        "rms_rel": {
+            "pose_enc": 9.7e-3,
+            "c2w": 4.0e-3,
+            "intrinsics": 5.1e-4,
+            "depth": 3.7e-3,
+            "points": 5.8e-3,
+            "signal": 2.6e-2,
+        },
+        "max_abs_rel": {
+            "pose_enc": 1.3e-2,
+            "c2w": 1.1e-2,
+            "intrinsics": 1.2e-3,
+            "depth": 6.8e-3,
+            "points": 1.1e-2,
+            "signal": 3.0e-2,
+        },
+    },
 }
 
 METRICS = ("pose_enc", "c2w", "intrinsics", "depth", "points")
@@ -107,6 +189,24 @@ def rel_stats(a: np.ndarray, b: np.ndarray) -> tuple[float, float]:
     denom = np.maximum(np.abs(a), FLOOR_FRAC * scale)
     rel = np.abs(a - b) / denom
     return float(rel.max()), float(rel.mean())
+
+
+def err_stats(
+    a: np.ndarray, b: np.ndarray
+) -> tuple[float, float, float, float]:
+    """max_rel, mean_rel, rms_rel and max_abs_rel (scale-normalized).
+
+    rms_rel and max_abs_rel do not use the per-element 1% denominator floor,
+    so they keep full sensitivity to perturbations of near-zero components.
+    """
+    if a.shape != b.shape:
+        return (float("inf"),) * 4
+    mx, mean = rel_stats(a, b)
+    scale = max(float(np.max(np.abs(a))), 1e-12)
+    diff = a - b
+    rms = float(np.linalg.norm(diff) / (np.linalg.norm(a) + 1e-12))
+    max_abs = float(np.max(np.abs(diff)) / scale)
+    return mx, mean, rms, max_abs
 
 
 def main() -> int:
@@ -150,7 +250,7 @@ def main() -> int:
             )
         )
     else:
-        mx, mean = rel_stats(sig_ref, sig_cpp)
+        mx, mean, rms, max_abs = err_stats(sig_ref, sig_cpp)
         ok = mx <= tol["signal"]
         rows.append(
             (
@@ -163,6 +263,25 @@ def main() -> int:
         )
         if not ok:
             fails.append(f"signals max_rel {mx:.3e} > {tol['signal']:.1e}")
+        norm_tol = TOL_NORM.get(args.tier)
+        if norm_tol:
+            for key, val, label in (
+                ("rms_rel", rms, "rms_rel"),
+                ("max_abs_rel", max_abs, "max_abs_rel"),
+            ):
+                lim = norm_tol[key]["signal"]
+                ok2 = val <= lim
+                rows.append(
+                    (
+                        f"signals.{label}",
+                        f"{val:.3e}",
+                        label,
+                        f"<={lim:.1e}",
+                        ok2,
+                    )
+                )
+                if not ok2:
+                    fails.append(f"signals {label} {val:.3e} > {lim:.1e}")
 
     # ---- layer 1: fixed-K numerics, per decoded pass ----
     passes = sorted(set(meta_ref["passes"]) | set(meta_cpp["passes"]))
@@ -174,7 +293,7 @@ def main() -> int:
         for name in METRICS:
             a = load(Path(f"{ref}.pass{k}.{name}.bin"))
             b = load(Path(f"{cpp}.pass{k}.{name}.bin"))
-            mx, mean = rel_stats(a, b)
+            mx, mean, rms, max_abs = err_stats(a, b)
             ok = mx <= tol[name]
             rows.append(
                 (
@@ -189,6 +308,27 @@ def main() -> int:
                 fails.append(
                     f"pass{k}.{name} max_rel {mx:.3e} > {tol[name]:.1e}"
                 )
+            norm_tol = TOL_NORM.get(args.tier)
+            if norm_tol:
+                for key, val, label in (
+                    ("rms_rel", rms, "rms_rel"),
+                    ("max_abs_rel", max_abs, "max_abs_rel"),
+                ):
+                    lim = norm_tol[key][name]
+                    ok2 = val <= lim
+                    rows.append(
+                        (
+                            f"pass{k}.{name}.{label}",
+                            f"{val:.3e}",
+                            label,
+                            f"<={lim:.1e}",
+                            ok2,
+                        )
+                    )
+                    if not ok2:
+                        fails.append(
+                            f"pass{k}.{name} {label} {val:.3e} > {lim:.1e}"
+                        )
 
     width = max(len(r[0]) for r in rows) + 2
     print(f"== gate cell: {args.cell or '(unnamed)'} tier={args.tier} ==")

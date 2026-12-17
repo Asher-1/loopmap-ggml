@@ -1,0 +1,159 @@
+{
+  "device": "cuda",
+  "gguf": "models/gguf/loopmap-f16.gguf",
+  "frames": "/tmp/frames336x512.bin",
+  "fixed_passes": 11,
+  "arms": {
+    "resident": {
+      "weights_buffer_bytes": 1857116672,
+      "w8a16_resident_bytes": 965246976,
+      "w8a16_f16_bytes": 1811939328,
+      "device_free_bytes": 20259471360,
+      "device_used_bytes": 4988010496,
+      "inference_total_best_ms": 198.7049,
+      "executed_steps": 11,
+      "label": "resident"
+    },
+    "oldstage": {
+      "weights_buffer_bytes": 2915260928,
+      "w8a16_resident_bytes": 0,
+      "w8a16_f16_bytes": 1811939328,
+      "device_free_bytes": 19239141376,
+      "device_used_bytes": 6008340480,
+      "inference_total_best_ms": 191.4529,
+      "executed_steps": 11,
+      "label": "oldstage"
+    },
+    "noq": {
+      "weights_buffer_bytes": 2915260928,
+      "w8a16_resident_bytes": 0,
+      "w8a16_f16_bytes": 0,
+      "device_free_bytes": 19247071232,
+      "device_used_bytes": 6000410624,
+      "inference_total_best_ms": 187.8724,
+      "executed_steps": 11,
+      "label": "noq"
+    },
+    "mmq": {
+      "weights_buffer_bytes": 1857116672,
+      "w8a16_resident_bytes": 965246976,
+      "w8a16_f16_bytes": 1811939328,
+      "device_free_bytes": 20281032704,
+      "device_used_bytes": 4966449152,
+      "inference_total_best_ms": 293.726,
+      "executed_steps": 11,
+      "label": "mmq"
+    }
+  },
+  "numeric_vs_oldstage": {
+    "signal": {
+      "max_rel": 0.0,
+      "mean_rel": 0.0,
+      "rms_rel": 0.0,
+      "max_abs_rel": 0.0,
+      "bit_exact": true
+    },
+    "pose_enc": {
+      "max_rel": 0.0,
+      "mean_rel": 0.0,
+      "rms_rel": 0.0,
+      "max_abs_rel": 0.0,
+      "bit_exact": true
+    },
+    "c2w": {
+      "max_rel": 0.0,
+      "mean_rel": 0.0,
+      "rms_rel": 0.0,
+      "max_abs_rel": 0.0,
+      "bit_exact": true
+    },
+    "intrinsics": {
+      "max_rel": 0.0,
+      "mean_rel": 0.0,
+      "rms_rel": 0.0,
+      "max_abs_rel": 0.0,
+      "bit_exact": true
+    },
+    "depth": {
+      "max_rel": 0.0,
+      "mean_rel": 0.0,
+      "rms_rel": 0.0,
+      "max_abs_rel": 0.0,
+      "bit_exact": true
+    },
+    "points": {
+      "max_rel": 0.0,
+      "mean_rel": 0.0,
+      "rms_rel": 0.0,
+      "max_abs_rel": 0.0,
+      "bit_exact": true
+    }
+  },
+  "numeric_vs_mmq": {
+    "signal": {
+      "max_rel": 0.0422433577477932,
+      "mean_rel": 0.010618247091770172,
+      "rms_rel": 0.005913187749683857,
+      "max_abs_rel": 0.006027265917509794,
+      "bit_exact": false
+    },
+    "pose_enc": {
+      "max_rel": 0.011096425354480743,
+      "mean_rel": 0.002143276622518897,
+      "rms_rel": 0.0014528390020132065,
+      "max_abs_rel": 0.0019481986528262496,
+      "bit_exact": false
+    },
+    "c2w": {
+      "max_rel": 0.22410452365875244,
+      "mean_rel": 0.023633107542991638,
+      "rms_rel": 0.0013978887582197785,
+      "max_abs_rel": 0.00292186439037323,
+      "bit_exact": false
+    },
+    "intrinsics": {
+      "max_rel": 0.0003116200095973909,
+      "mean_rel": 3.995853694505058e-05,
+      "rms_rel": 0.00015136865840759128,
+      "max_abs_rel": 0.0003115006838925183,
+      "bit_exact": false
+    },
+    "depth": {
+      "max_rel": 0.0027754169423133135,
+      "mean_rel": 0.0006483145989477634,
+      "rms_rel": 0.000882674299646169,
+      "max_abs_rel": 0.002755346242338419,
+      "bit_exact": false
+    },
+    "points": {
+      "max_rel": 0.18074063956737518,
+      "mean_rel": 0.003298126393929124,
+      "rms_rel": 0.0016179528320208192,
+      "max_abs_rel": 0.0027489035855978727,
+      "bit_exact": false
+    }
+  },
+  "controlled_memory": {
+    "resident_free_bytes": 20484390912,
+    "noq_free_bytes": 19425394688,
+    "device_free_saving_bytes": 1058996224,
+    "weights_buffer_saving_bytes": 1058144256
+  },
+  "w8a16_saving_vs_noq": {
+    "weights_buffer_bytes": 1058144256,
+    "device_used_bytes": 1012400128,
+    "resident_fraction": 0.6370327452212196
+  },
+  "speed": {
+    "resident": 198.7049,
+    "oldstage": 191.4529,
+    "noq": 187.8724,
+    "mmq": 293.726
+  },
+  "resident_oldstage_gate": {
+    "tolerance": "bit-exact (max_rel == 0, all six metrics + K_stop)",
+    "numeric_bit_exact": true,
+    "k_stop_equal": true,
+    "pass": true
+  }
+}

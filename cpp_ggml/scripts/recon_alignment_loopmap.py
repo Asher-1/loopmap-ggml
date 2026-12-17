@@ -231,6 +231,15 @@ def run_cpp_arm(
         cmd += ["--decode-steps", ",".join(str(k) for k in decode_steps)]
     if fast:
         cmd += ["--no-f32-accuracy"]
+    # Keep the plain unquantized schedule this alignment was measured on;
+    # GPU presets default to auto acceleration + W8A16 in upstream 08f4522.
+    cmd += [
+        "--accelerate",
+        "off",
+        "--memory-efficient",
+        "off",
+        "--no-quantize-weights",
+    ]
     proc = subprocess.run(
         cmd, capture_output=True, text=True, encoding="utf-8", errors="replace"
     )

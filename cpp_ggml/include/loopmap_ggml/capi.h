@@ -99,6 +99,54 @@ LOOPMAP_CAPI void loopmap_options_set_resize_mode(loopmap_options* opts,
 LOOPMAP_CAPI void loopmap_options_set_f32_accuracy(loopmap_options* opts,
                                                    int enable);
 
+/* Unified inference schedules (upstream loopmap 08f4522).
+ *   accelerate: "auto" (default) | "balanced" | "sparse" | "low_vram" | "off"
+ *       On a GPU backend "auto" resolves to "balanced" (native fast path +
+ *       hybrid dense/ASAP3R sampled global attention); on CPU it resolves to
+ *       "off". GPU-only presets on a CPU context fail loopmap_load().
+ *   memory_efficient: "auto" (default) | "on" | "offload" | "low_vram" | "off"
+ *       On CUDA/Vulkan "auto" uses 65,536-token chunks, host offload above
+ *       1,000,000 patches and W8A16 trunk weight quantization (16,384 /
+ *       250,000 with accelerate low_vram); on CPU single-process it resolves
+ *       to "off". All three explicit modes are implemented: "on" keeps
+ *       x_0/latent/taps on device, "offload" moves them to host, and
+ *       "low_vram" combines chunk 16384 with offload above 250,000 patches.
+ *   quantize_weights: per-channel INT8 trunk weights (W8A16) on GPU memory-
+ *       efficient models; 1 requests on (still requires a GPU backend and
+ *       memory_efficient enabled), 0 disables (--no-quantize-weights).
+ *       Fast CUDA/Vulkan keep the INT8 values resident as ggml Q8_0 blocks
+ *       and dequantize on the fly; parity keeps F32 staging. CUDA's exact
+ *       fast path dequantizes through cuBLAS (the runtime sets
+ *       LOOPMAP_CUDA_FORCE_CUBLAS); LOOPMAP_W8A16_MMQ=1 selects the faster
+ *       native q8_1-activation MMQ arm. Default follows the memory preset.
+ * Invalid values are ignored (keeping the previous option state). */
+LOOPMAP_CAPI void loopmap_options_set_accelerate(loopmap_options* opts,
+                                                 const char* preset);
+LOOPMAP_CAPI void loopmap_options_set_memory_efficient(
+    loopmap_options* opts, const char* preset);
+LOOPMAP_CAPI void loopmap_options_set_quantize_weights(loopmap_options* opts,
+                                                       int enable);
+/* Explicit C++ overrides of the resolved AcceleratedInference fields. */
+LOOPMAP_CAPI void loopmap_options_set_accelerate_budget(loopmap_options* opts,
+                                                        double budget);
+LOOPMAP_CAPI void loopmap_options_set_accelerate_dense_token_threshold(
+    loopmap_options* opts, int tokens);
+LOOPMAP_CAPI void loopmap_options_set_accelerate_min_sampled_keys(
+    loopmap_options* opts, int min_keys);
+LOOPMAP_CAPI void loopmap_options_set_accelerate_warm_start_kmeans(
+    loopmap_options* opts, int enable);
+LOOPMAP_CAPI void loopmap_options_set_accelerate_seed(loopmap_options* opts,
+                                                      int seed);
+/* Explicit C++ overrides of the resolved memory schedule fields. */
+LOOPMAP_CAPI void loopmap_options_set_chunk_tokens(loopmap_options* opts,
+                                                   int chunk_tokens);
+LOOPMAP_CAPI void loopmap_options_set_host_offload_above_patches(
+    loopmap_options* opts, int patches);
+/* Retained cached outputs: -1 auto (upstream: dense only on endpoint/decode
+ * passes), 0 dense, 1 camera, 2 none. */
+LOOPMAP_CAPI void loopmap_options_set_retained_outputs(loopmap_options* opts,
+                                                       int mode);
+
 /* ---- the refinement loop (loopmap.models.adaptive_stopping) ---- */
 /* Upper bound on the refinement passes (default 32, >= 1). */
 LOOPMAP_CAPI void loopmap_options_set_max_steps(loopmap_options* opts,

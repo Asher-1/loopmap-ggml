@@ -49,7 +49,11 @@ def enable_tf32(enabled: bool = True) -> dict:
 
 
 def load_model(
-    ckpt: str, device: str, f32: bool, tier_gguf: str = ""
+    ckpt: str,
+    device: str,
+    f32: bool,
+    tier_gguf: str = "",
+    upstream_schedule: bool = False,
 ) -> LoopMap:
     """The reference arm, optionally running a tier's OWN weights.
 
@@ -58,7 +62,21 @@ def load_model(
     Without it a quantized tier that flips K_stop (measured 2026-12-14 on a
     dropped K-quant tier: 13 passes where the f32 reference runs 11) would be
     compared against a torch arm that ran a different number of passes.
+
+    `upstream_schedule` wraps the model in the upstream `LoopMapper` defaults
+    (accelerate="auto", memory_efficient="auto": balanced accelerated global
+    attention, chunked/offload ME schedule and W8A16 INT8 trunk weights on
+    CUDA with Triton), i.e. the 08f4522 default inference path.
     """
+    if upstream_schedule and tier_gguf:
+        raise ValueError(
+            "--upstream-schedule and --torch-tier-gguf cannot be combined"
+        )
+    if upstream_schedule and f32:
+        raise ValueError(
+            "--upstream-schedule uses the official BF16/Triton path and "
+            "cannot be combined with --f32"
+        )
     model = LoopMap.from_checkpoint(ckpt)
     if tier_gguf:
         import sys as _sys
@@ -73,8 +91,19 @@ def load_model(
             raise RuntimeError(
                 f"tier weight mapping is not clean, refusing to measure: {info}"
             )
-    model = model.to(device).eval()
-    model.requires_grad_(False)
+    if upstream_schedule:
+        from loopmap.inference import LoopMapper
+
+        mapper = LoopMapper(
+            model,
+            device,
+            accelerate="auto",
+            memory_efficient="auto",
+        )
+        model = mapper.model
+    else:
+        model = model.to(device).eval()
+        model.requires_grad_(False)
     if f32:
 
         class _NoAutocast:
@@ -157,6 +186,13 @@ def main() -> None:
         "official timing config (--tf32), because a timing arm without it "
         "inflates the C++/torch ratio.",
     )
+    ap.add_argument(
+        "--upstream-schedule",
+        action="store_true",
+        help="wrap the model in LoopMapper defaults (accelerate=auto, "
+        "memory_efficient=auto -> W8A16 + accelerated/ME on CUDA), the "
+        "upstream 08f4522 default inference path",
+    )
     args = ap.parse_args()
 
     frames = np.fromfile(args.frames, dtype=np.float32)
@@ -164,11 +200,17 @@ def main() -> None:
     images = torch.from_numpy(frames).unsqueeze(0).to(args.device)
 
     tf32 = enable_tf32(not args.no_tf32)
-    model = load_model(args.ckpt, args.device, args.f32)
+    model = load_model(
+        args.ckpt,
+        args.device,
+        args.f32,
+        upstream_schedule=args.upstream_schedule,
+    )
     res = measure(model, images, args.repeats, args.warmup, args.max_steps)
     res["device"] = args.device
     res["f32"] = bool(args.f32)
     res["tf32"] = tf32
+    res["upstream_schedule"] = bool(args.upstream_schedule)
     print(json.dumps(res))
 
 

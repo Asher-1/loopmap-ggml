@@ -1,0 +1,421 @@
+{
+ "_protocol": {
+  "accuracy": "TDX-style ETH3D multi-view, views 2/4/8/16, 50 sets (13/13/13/11; 1 set per scene x view count), 512x336 patch-16 / 518x336 patch-14, equal weight per view count, C++ f16 + shipped K tier; C++\u2194PyTorch parity authority = aligned 4/8/16-view curves + 924-set merged multi-view table, 2-view reference only",
+  "latency": "same-session 2026-12-17, S=2 square (512x512 patch-16 / 518x518 patch-14), GPU warmup 3 + repeats 10, CPU warmup 1 + repeats 3, P50 lower median, common torch fp32 baseline (no autocast, TF32 off); LoopMap official bf16 recorded separately"
+ },
+ "_parity": {
+  "authoritative": "The authoritative C++\u2194PyTorch parity evidence is the aligned 4/8/16-view multi-view curves (multiview_eth3d.png) and the 924-set 2\u201332-view merged multi-view table (bench_tdx_eth3d_merged.md); 2-view is reference only.",
+  "two_view_is_reference_only": true,
+  "sets_compared": 13,
+  "matching_sets": 12,
+  "differing_sets": 1,
+  "differing_set": "DSC_0634",
+  "differing_set_scene": "images/DSC_0634",
+  "set_index": 1,
+  "cpp_pose_auc_5": 80.0,
+  "torch_pose_auc_5": 60.0,
+  "delta_pose_auc_5_points": -20.0,
+  "one_20_point_bin": true,
+  "continuous_metrics_agree": true,
+  "continuous_metrics": {
+   "pose_ate_rmse": {
+    "cpp": 0.0019281276076951724,
+    "torch": 0.002040787567843051,
+    "abs_diff": 0.0001126599601478785,
+    "all_set_max_abs_diff": 0.003443218302432261
+   },
+   "ray_dirs_err_deg": {
+    "cpp": 0.3626938611268997,
+    "torch": 0.3751509040594101,
+    "abs_diff": 0.012457042932510376,
+    "all_set_max_abs_diff": 0.03189879655838013
+   },
+   "depth_abs_rel": {
+    "cpp": 0.011058710515499115,
+    "torch": 0.011188618838787079,
+    "abs_diff": 0.00012990832328796387,
+    "all_set_max_abs_diff": 0.005403444170951843
+   },
+   "pointmaps_abs_rel": {
+    "cpp": 0.014227624982595444,
+    "torch": 0.014367138035595417,
+    "abs_diff": 0.0001395130529999733,
+    "all_set_max_abs_diff": 0.0062704384326934814
+   }
+  },
+  "cpp_mean_pose_auc_5": 83.07692307692308,
+  "torch_mean_pose_auc_5": 81.53846153846153,
+  "note": "At 2 views the C++ 50-set f16 file (13 sets) and the local PyTorch 66-set 2-view subset (13 sets) differ on exactly one set, DSC_0634: C++ pose_auc_5 80 vs PyTorch 60 (one 20-point discrete AUC@5 bin), while its continuous metrics agree closely; the other 12 sets match exactly. 2-view AUC@5 is not claimed to be identical."
+ },
+ "vggt-omega": {
+  "res": "512x512",
+  "date": "2026-12-17",
+  "cpu_date": "2026-12-17",
+  "torch_cuda_ms": 184.60470581054688,
+  "torch_cuda_ms_fp32": 184.60470581054688,
+  "torch_cuda_ms_official": null,
+  "torch_baseline": "fp32 (same-session unified)",
+  "latency_ms": {
+   "CUDA": {
+    "f16": 158.69,
+    "q6_K": 82.56
+   },
+   "Vulkan": {
+    "f16": 104.56,
+    "q6_K": 100.13
+   },
+   "CPU": {
+    "f16": 5349.83,
+    "q8_0": 6785.04
+   }
+  },
+  "gguf_gb": {
+   "f16": 2.2903432,
+   "q8_0": 1.316485984,
+   "q6_K": 1.047802656
+  },
+  "acc": {
+   "f16": {
+    "pointmaps_abs_rel": 0.02523763875731013,
+    "z_depth_abs_rel": 0.01648824118644364,
+    "pose_ate_rmse": 0.007477826378603522,
+    "pose_auc_5": 82.6529304029304,
+    "rot_err_deg": 0.6177319645933754,
+    "metric_scale_abs_rel": 0.7693631479925259
+   },
+   "q6_K": {
+    "pointmaps_abs_rel": 0.02666858552753196,
+    "z_depth_abs_rel": 0.016622037822185277,
+    "pose_ate_rmse": 0.008780135749379843,
+    "pose_auc_5": 78.05265567765568,
+    "rot_err_deg": 0.8324860784557315,
+    "metric_scale_abs_rel": 0.7686139895070252
+   }
+  },
+  "k_tier": "q6_K"
+ },
+ "pi4": {
+  "res": "512x512",
+  "date": "2026-12-17",
+  "cpu_date": "2026-12-17",
+  "torch_cuda_ms": 329.8314208984375,
+  "torch_cuda_ms_fp32": 329.8314208984375,
+  "torch_cuda_ms_official": null,
+  "torch_baseline": "fp32 (same-session unified)",
+  "latency_ms": {
+   "CUDA": {
+    "f16": 161.51,
+    "q8_0": 161.07
+   },
+   "Vulkan": {
+    "f16": 263.43,
+    "q8_0": 281.81
+   },
+   "CPU": {
+    "f16": 12255.15,
+    "q8_0": 16228.93
+   }
+  },
+  "gguf_gb": {
+   "f16": 1.242289792,
+   "q8_0": 0.8891168
+  },
+  "acc": {
+   "f16": {
+    "pointmaps_abs_rel": 0.03016135926436555,
+    "z_depth_abs_rel": 0.023011622238917267,
+    "pose_ate_rmse": 0.010169912248022505,
+    "pose_auc_5": 76.6484348984349,
+    "rot_err_deg": 0.7820921380828311,
+    "metric_scale_abs_rel": 0.20244265127628144
+   },
+   "q8_0": {
+    "pointmaps_abs_rel": 0.03007418104330195,
+    "z_depth_abs_rel": 0.02282509035951868,
+    "pose_ate_rmse": 0.010114939353237134,
+    "pose_auc_5": 76.62050449550449,
+    "rot_err_deg": 0.7829290837622606,
+    "metric_scale_abs_rel": 0.20321978919228645
+   }
+  },
+  "k_tier": "q8_0"
+ },
+ "pi3x": {
+  "res": "518x518",
+  "date": "2026-12-17",
+  "cpu_date": "2026-12-17",
+  "torch_cuda_ms": 338.6183776855469,
+  "torch_cuda_ms_fp32": 338.6183776855469,
+  "torch_cuda_ms_official": null,
+  "torch_baseline": "fp32 (same-session unified)",
+  "latency_ms": {
+   "CUDA": {
+    "f16": 334.42,
+    "q6_K": 206.47
+   },
+   "Vulkan": {
+    "f16": 267.93,
+    "q6_K": 235.08
+   },
+   "CPU": {
+    "f16": 20801.25,
+    "q8_0": 18419.19
+   }
+  },
+  "gguf_gb": {
+   "f16": 2.035329344,
+   "q8_0": 1.128469184,
+   "q6_K": 0.894197024
+  },
+  "acc": {
+   "f16": {
+    "pointmaps_abs_rel": 0.03543231944338633,
+    "z_depth_abs_rel": 0.029046443343110434,
+    "pose_ate_rmse": 0.015247777519673445,
+    "pose_auc_5": 71.25957375957375,
+    "rot_err_deg": 0.7157511421694205,
+    "metric_scale_abs_rel": 0.2567344777586183
+   },
+   "q6_K": {
+    "pointmaps_abs_rel": 0.03534537838719837,
+    "z_depth_abs_rel": 0.02874927488285918,
+    "pose_ate_rmse": 0.014921900986747116,
+    "pose_auc_5": 70.1565934065934,
+    "rot_err_deg": 0.7918642765054336,
+    "metric_scale_abs_rel": 0.2580035608257962
+   }
+  },
+  "k_tier": "q6_K"
+ },
+ "mapanything": {
+  "res": "518x518",
+  "date": "2026-12-17",
+  "cpu_date": "2026-12-17",
+  "torch_cuda_ms": 277.6145935058594,
+  "torch_cuda_ms_fp32": 277.6145935058594,
+  "torch_cuda_ms_official": null,
+  "torch_baseline": "fp32 (same-session unified)",
+  "latency_ms": {
+   "CUDA": {
+    "f16": 237.5,
+    "q5_K": 121.44
+   },
+   "Vulkan": {
+    "f16": 154.78,
+    "q5_K": 145.38
+   },
+   "CPU": {
+    "f16": 11563.87,
+    "q8_0": 13802.45
+   }
+  },
+  "gguf_gb": {
+   "f16": 2.950534656,
+   "q8_0": 1.324961824,
+   "q5_K": 0.900175648
+  },
+  "acc": {
+   "f16": {
+    "pointmaps_abs_rel": 0.05603823506507788,
+    "z_depth_abs_rel": 0.04579703707143769,
+    "pose_ate_rmse": 0.023522824730921467,
+    "pose_auc_5": 55.43323343323343,
+    "rot_err_deg": 1.2674924152662288,
+    "metric_scale_abs_rel": 0.16309540237607364
+   },
+   "q5_K": {
+    "pointmaps_abs_rel": 0.057058400679640214,
+    "z_depth_abs_rel": 0.04697005165792949,
+    "pose_ate_rmse": 0.024341060244642006,
+    "pose_auc_5": 53.672577422577426,
+    "rot_err_deg": 1.3138486879480469,
+    "metric_scale_abs_rel": 0.16288426652430216
+   }
+  },
+  "k_tier": "q5_K"
+ },
+ "pi3": {
+  "res": "518x518",
+  "date": "2026-12-17",
+  "cpu_date": "2026-12-17",
+  "torch_cuda_ms": 289.6700439453125,
+  "torch_cuda_ms_fp32": 289.6700439453125,
+  "torch_cuda_ms_official": null,
+  "torch_baseline": "fp32 (same-session unified)",
+  "latency_ms": {
+   "CUDA": {
+    "f16": 237.75,
+    "q5_K": 133.14
+   },
+   "Vulkan": {
+    "f16": 128.84,
+    "q5_K": 117.98
+   },
+   "CPU": {
+    "f16": 8513.61,
+    "q8_0": 12530.79
+   }
+  },
+  "gguf_gb": {
+   "f16": 1.923798432,
+   "q8_0": 1.027982112,
+   "q5_K": 0.669655584
+  },
+  "acc": {
+   "f16": {
+    "pointmaps_abs_rel": 0.05581467608608618,
+    "z_depth_abs_rel": 0.04483013184272222,
+    "pose_ate_rmse": 0.02902914922313692,
+    "pose_auc_5": 61.80590243090242,
+    "rot_err_deg": 1.0201872045734337,
+    "metric_scale_abs_rel": 0.7348004424017052
+   },
+   "q5_K": {
+    "pointmaps_abs_rel": 0.05578075320674823,
+    "z_depth_abs_rel": 0.04106730886839226,
+    "pose_ate_rmse": 0.02657204518234744,
+    "pose_auc_5": 58.70238095238095,
+    "rot_err_deg": 1.0035552046672032,
+    "metric_scale_abs_rel": 0.7364588380609194
+   }
+  },
+  "k_tier": "q5_K"
+ },
+ "vggt-1b": {
+  "res": "518x518",
+  "date": "2026-12-17",
+  "cpu_date": "2026-12-17",
+  "torch_cuda_ms": 339.1507568359375,
+  "torch_cuda_ms_fp32": 339.1507568359375,
+  "torch_cuda_ms_official": null,
+  "torch_baseline": "fp32 (same-session unified)",
+  "latency_ms": {
+   "CUDA": {
+    "f16": 290.83,
+    "q8_0": 186.28
+   },
+   "Vulkan": {
+    "f16": 191.27,
+    "q8_0": 174.21
+   },
+   "CPU": {
+    "f16": 15407.63,
+    "q8_0": 12623.84
+   }
+  },
+  "gguf_gb": {
+   "f16": 2.543647232,
+   "q8_0": 1.503619136
+  },
+  "acc": {
+   "f16": {
+    "pointmaps_abs_rel": 0.04358702054462181,
+    "z_depth_abs_rel": 0.036460116460033644,
+    "pose_ate_rmse": 0.019618607512183812,
+    "pose_auc_5": 61.03779553779554,
+    "rot_err_deg": 1.288066125702816,
+    "metric_scale_abs_rel": 0.785562637042376
+   },
+   "q8_0": {
+    "pointmaps_abs_rel": 0.043986702456718665,
+    "z_depth_abs_rel": 0.03698882391314849,
+    "pose_ate_rmse": 0.02004616630368518,
+    "pose_auc_5": 60.385656010656014,
+    "rot_err_deg": 1.3086053314065182,
+    "metric_scale_abs_rel": 0.7858195286099642
+   }
+  },
+  "k_tier": "q8_0"
+ },
+ "dust3r": {
+  "res": "512x512",
+  "date": "2026-12-17",
+  "cpu_date": "2026-12-17",
+  "torch_cuda_ms": 123.92550659179688,
+  "torch_cuda_ms_fp32": 123.92550659179688,
+  "torch_cuda_ms_official": null,
+  "torch_baseline": "fp32 (same-session unified)",
+  "latency_ms": {
+   "CUDA": {
+    "f16": 115.72,
+    "q6_K": 82.05
+   },
+   "Vulkan": {
+    "f16": 80.21,
+    "q6_K": 77.56
+   },
+   "CPU": {
+    "f16": 3880.21,
+    "q8_0": 4834.17
+   }
+  },
+  "gguf_gb": {
+   "f16": 1.227788928,
+   "q8_0": 0.732336768,
+   "q6_K": 0.60434496
+  },
+  "acc": {},
+  "k_tier": "q6_K"
+ },
+ "loopmap": {
+  "res": "512x512",
+  "date": "2026-12-17",
+  "cpu_date": "2026-12-17",
+  "torch_cuda_ms": 891.543701171875,
+  "torch_cuda_ms_fp32": 891.543701171875,
+  "torch_cuda_ms_official": 440.4920349121094,
+  "torch_baseline": "fp32 (same-session unified); official bf16 reported separately",
+  "latency_ms": {
+   "CUDA": {
+    "f16": 355.5096,
+    "q8_0": 390.2456
+   },
+   "Vulkan": {
+    "f16": 483.0092,
+    "q8_0": 534.5851
+   },
+   "CPU": {
+    "f16": 61323.8847,
+    "q8_0": 57030.445
+   }
+  },
+  "gguf_gb": {
+   "f16": 2.294529312,
+   "q8_0": 1.318697856
+  },
+  "acc": {
+   "f16": {
+    "pointmaps_abs_rel": 0.0162406909976389,
+    "z_depth_abs_rel": 0.012828636233909773,
+    "pose_ate_rmse": 0.003961375568268079,
+    "pose_auc_5": 91.75487012987014,
+    "rot_err_deg": 0.27675428413427794,
+    "metric_scale_abs_rel": null
+   },
+   "q8_0": {
+    "pointmaps_abs_rel": 0.01662325134445503,
+    "z_depth_abs_rel": 0.012970297616886927,
+    "pose_ate_rmse": 0.003949714991337186,
+    "pose_auc_5": 91.84552947052947,
+    "rot_err_deg": 0.293907964289501,
+    "metric_scale_abs_rel": null
+   }
+  },
+  "k_tier": "q8_0",
+  "acc_res": "multi-view 2-16 (512x336)",
+  "executed_steps": {
+   "CUDA": {
+    "f16": 10,
+    "q8_0": 10
+   },
+   "Vulkan": {
+    "f16": 10,
+    "q8_0": 10
+   },
+   "CPU": {
+    "f16": 10,
+    "q8_0": 10
+   }
+  }
+ }
+}

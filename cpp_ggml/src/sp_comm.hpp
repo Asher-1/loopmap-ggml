@@ -73,6 +73,14 @@ class SpComm {
     // the result; mirrors the in-process driver's accumulation order.
     bool allreduce_sum2(const float in[2], float out[2]);
 
+    // Variable-length rank-targeted blobs, used by the accelerated sparse
+    // session (centroid tensors have per-layer/per-rank sizes). The length is
+    // a uint64 prefix; rank 0 sends/receives one blob per worker.
+    bool send_blob_root_to_rank(int rank, const void* data, size_t bytes);
+    bool recv_blob_from_root(std::vector<char>& out);
+    bool send_blob_to_root(const void* data, size_t bytes);
+    bool recv_blob_from_rank(int rank, std::vector<char>& out);
+
     // Close sockets (idempotent; safe from destructor).
     void close();
 

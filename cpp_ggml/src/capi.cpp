@@ -9,6 +9,7 @@
 #include "gguf_loader.hpp"
 #include "image_io.hpp"
 #include "loopmap_graph.hpp"
+#include "schedule.hpp"
 
 #include <chrono>
 #include <cmath>
@@ -40,6 +41,7 @@ struct Options {
     double cutoff = 0.2;
     int patience = 1;
     std::vector<int> decode_steps;
+    loopmap::ScheduleOptions sched;
 };
 
 struct Ctx {
@@ -197,6 +199,78 @@ void loopmap_options_set_f32_accuracy(loopmap_options* opts, int enable) {
     ((Options*)opts)->f32_accuracy = enable != 0;
 }
 
+void loopmap_options_set_accelerate(loopmap_options* opts,
+                                    const char* preset) {
+    if (!opts || !preset || !*preset) return;
+    const std::string p(preset);
+    if (p != "auto" && p != "balanced" && p != "sparse" &&
+        p != "low_vram" && p != "off")
+        return;
+    ((Options*)opts)->sched.accelerate = p;
+}
+
+void loopmap_options_set_memory_efficient(loopmap_options* opts,
+                                          const char* preset) {
+    if (!opts || !preset || !*preset) return;
+    const std::string p(preset);
+    if (p != "auto" && p != "on" && p != "offload" && p != "low_vram" &&
+        p != "off")
+        return;
+    ((Options*)opts)->sched.memory_efficient = p;
+}
+
+void loopmap_options_set_quantize_weights(loopmap_options* opts, int enable) {
+    if (!opts) return;
+    ((Options*)opts)->sched.quantize_weights = enable != 0 ? 1 : 0;
+}
+
+void loopmap_options_set_accelerate_budget(loopmap_options* opts,
+                                           double budget) {
+    if (!opts || !std::isfinite(budget) || budget <= 0.0 || budget > 1.0)
+        return;
+    ((Options*)opts)->sched.budget = budget;
+}
+
+void loopmap_options_set_accelerate_dense_token_threshold(
+    loopmap_options* opts, int tokens) {
+    if (!opts || tokens < 0) return;
+    ((Options*)opts)->sched.dense_token_threshold = tokens;
+}
+
+void loopmap_options_set_accelerate_min_sampled_keys(loopmap_options* opts,
+                                                     int min_keys) {
+    if (!opts || min_keys < 2) return;
+    ((Options*)opts)->sched.min_sampled_keys = min_keys;
+}
+
+void loopmap_options_set_accelerate_warm_start_kmeans(loopmap_options* opts,
+                                                      int enable) {
+    if (!opts) return;
+    ((Options*)opts)->sched.warm_start_kmeans = enable != 0 ? 1 : 0;
+}
+
+void loopmap_options_set_accelerate_seed(loopmap_options* opts, int seed) {
+    if (!opts) return;
+    ((Options*)opts)->sched.seed = seed;
+}
+
+void loopmap_options_set_chunk_tokens(loopmap_options* opts,
+                                       int chunk_tokens) {
+    if (!opts || chunk_tokens < 1) return;
+    ((Options*)opts)->sched.chunk_tokens = chunk_tokens;
+}
+
+void loopmap_options_set_host_offload_above_patches(loopmap_options* opts,
+                                                    int patches) {
+    if (!opts || patches < -1) return;
+    ((Options*)opts)->sched.host_offload_above_patches = patches;
+}
+
+void loopmap_options_set_retained_outputs(loopmap_options* opts, int mode) {
+    if (!opts || mode < -1 || mode > 2) return;
+    ((Options*)opts)->sched.retained_outputs = mode;
+}
+
 void loopmap_options_set_max_steps(loopmap_options* opts, int max_steps) {
     if (!opts || max_steps < 1) return;
     ((Options*)opts)->max_steps = max_steps;
@@ -279,6 +353,27 @@ void* loopmap_load(const char* gguf_path, const loopmap_options* opts) {
     ctx->ropts.cutoff = (float)o.cutoff;
     ctx->ropts.patience = o.patience;
     ctx->ropts.decode_steps = o.decode_steps;
+    loopmap::ResolvedSchedule rs;
+    std::string sched_err;
+    if (!loopmap::resolve_schedule(
+            o.sched, loopmap::backend_name_is_gpu(ctx->backend.name), false,
+            rs, &sched_err)) {
+        set_error("invalid schedule options: " + sched_err);
+        return nullptr;
+    }
+    ctx->ropts.memory_efficient = rs.memory_efficient;
+    ctx->ropts.accelerated = rs.accelerated;
+    ctx->ropts.accelerate_preset = rs.accelerate_preset;
+    ctx->ropts.sparse_budget = (float)rs.sparse_budget;
+    ctx->ropts.dense_token_threshold = rs.dense_token_threshold;
+    ctx->ropts.min_sampled_keys = rs.min_sampled_keys;
+    ctx->ropts.warm_start_kmeans = rs.warm_start_kmeans;
+    ctx->ropts.accelerate_seed = rs.accelerate_seed;
+    ctx->ropts.memory_preset = rs.memory_preset;
+    ctx->ropts.chunk_tokens = rs.chunk_tokens;
+    ctx->ropts.host_offload_above_patches = rs.host_offload_above_patches;
+    ctx->ropts.quantize_weights = rs.quantize_weights;
+    ctx->ropts.retained_outputs = rs.retained_outputs;
     ctx->image_size = o.image_size > 0 ? o.image_size
                                        : ctx->model->meta.image_resolution;
     ctx->resize_mode = o.resize_mode;

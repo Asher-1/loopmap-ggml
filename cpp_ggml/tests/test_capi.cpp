@@ -2,12 +2,18 @@
 //
 // Summary of tests in this file:
 // - abi_version_matches_header: loopmap_abi_version() equals the header macro.
-// - options_setters_are_total: every setter tolerates NULL options and invalid
-//   values (no crash, previous state kept).
+// - options_setters_are_total: every setter (including the 08f4522 schedule
+//   setters: accelerate / memory_efficient / quantize_weights / accelerate
+//   fields / chunk_tokens / host_offload_above_patches / retained_outputs)
+//   tolerates NULL options and invalid values (no crash, previous state kept).
 // - load_rejects_bad_paths: NULL/empty/missing paths return NULL and set
-//   loopmap_last_error().
+//   loopmap_last_error(); an explicit GPU-only accelerate preset on CPU is
+//   rejected at load time with a diagnostic.
 // - device_enumeration_is_sane: count >= 1, "auto" first, cpu available,
 //   warmup_backend("cpu") succeeds.
+// - schedule_defaults_resolve_auto: the default options resolve auto on CPU
+//   to the plain schedule and still run fixed/adaptive loops; CUDA/Vulkan
+//   runs in this file exercise the default accelerated/ME/W8A16 path.
 // - run_frames_fixed_budget: cutoff 0 runs exactly max_steps passes, decodes
 //   K_stop, reports max_steps - 1 signals, and every buffer is finite with the
 //   documented length.
@@ -104,6 +110,17 @@ int main(int argc, char** argv) {
     loopmap_options_set_cutoff(nullptr, 0.5);
     loopmap_options_set_patience(nullptr, 2);
     loopmap_options_set_decode_steps(nullptr, nullptr, 0);
+    loopmap_options_set_accelerate(nullptr, "balanced");
+    loopmap_options_set_memory_efficient(nullptr, "on");
+    loopmap_options_set_quantize_weights(nullptr, 0);
+    loopmap_options_set_accelerate_budget(nullptr, 0.01);
+    loopmap_options_set_accelerate_dense_token_threshold(nullptr, 0);
+    loopmap_options_set_accelerate_min_sampled_keys(nullptr, 2);
+    loopmap_options_set_accelerate_warm_start_kmeans(nullptr, 0);
+    loopmap_options_set_accelerate_seed(nullptr, 1);
+    loopmap_options_set_chunk_tokens(nullptr, 8192);
+    loopmap_options_set_host_offload_above_patches(nullptr, 0);
+    loopmap_options_set_retained_outputs(nullptr, 1);
     loopmap_options_set_device(o, nullptr);           // ignored, keeps state
     loopmap_options_set_device(o, "");
     loopmap_options_set_max_steps(o, 0);              // invalid -> ignored
@@ -114,6 +131,13 @@ int main(int argc, char** argv) {
     loopmap_options_set_resize_mode(o, "nonsense");   // invalid -> ignored
     loopmap_options_set_threads(o, -3);               // invalid -> ignored
     const int steps[2] = {1, 2};
+    loopmap_options_set_accelerate(o, "nonsense");    // ignored
+    loopmap_options_set_memory_efficient(o, "nope");  // ignored
+    loopmap_options_set_retained_outputs(o, 9);       // ignored
+    loopmap_options_set_accelerate_budget(o, 0.0);    // ignored
+    loopmap_options_set_accelerate_min_sampled_keys(o, 1);  // ignored
+    loopmap_options_set_chunk_tokens(o, 0);           // ignored
+    loopmap_options_set_host_offload_above_patches(o, -2);  // ignored
     loopmap_options_set_decode_steps(o, steps, 2);
     loopmap_options_free(o);
 
@@ -147,6 +171,17 @@ int main(int argc, char** argv) {
 
     const int S = 2, H = 64, W = 64;
     const std::vector<float> frames = make_frames(S, H, W);
+
+    // ---- schedule options: invalid GPU-only preset on CPU fails load ----
+    {
+        loopmap_options* opt = loopmap_options_new();
+        loopmap_options_set_device(opt, "cpu");
+        loopmap_options_set_accelerate(opt, "balanced");
+        void* ctx = loopmap_load(gguf, opt);
+        CHECK(ctx == nullptr);
+        CHECK(std::strlen(loopmap_last_error()) > 0);
+        loopmap_options_free(opt);
+    }
 
     // ---- fixed budget: cutoff 0 never fires ----
     {

@@ -139,6 +139,7 @@ for backend in ${BACKENDS}; do
             # shellcheck disable=SC2086
             "${cli}" --model "${gguf}" --bin "${WORK}/ref_${mode}.frames.bin" \
                 --H "${H}" --W "${W}" --S "${S}" --device "${backend}" \
+                --accelerate off --memory-efficient off \
                 --out-prefix "${cpp_prefix}" ${MODE_FLAGS[$mode]} ${FAST_FLAGS} \
                 > "${cpp_prefix}.log" 2>&1
             rc=$?

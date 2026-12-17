@@ -17,6 +17,7 @@ option(LOOPMAP_GGML_BUILD_TESTS "Build the regression tests (need a GGUF to run)
 # Backend forwarding to ggml. At most one GPU backend per build directory;
 # CPU is always included (GPU builds fall back to CPU for unsupported ops).
 option(LOOPMAP_GGML_CUDA    "Enable CUDA backend in ggml"    OFF)
+option(LOOPMAP_W8A16_CUBLAS "Compile-time: always route Q8_0 W8A16 weights through cuBLAS dequantization (the runtime default does this via LOOPMAP_CUDA_FORCE_CUBLAS; enable only for a fixed exact-only binary)" OFF)
 option(LOOPMAP_GGML_METAL   "Enable Metal backend in ggml"   OFF)
 option(LOOPMAP_GGML_VULKAN  "Enable Vulkan backend in ggml"  OFF)
 option(LOOPMAP_GGML_HIPBLAS "Enable HIPBLAS backend in ggml" OFF)
@@ -58,6 +59,15 @@ endif()
 if(LOOPMAP_GGML_CUDA)
     set(GGML_CUDA        ON CACHE BOOL "" FORCE)
     set(GGML_CUDA_GRAPHS ON CACHE BOOL "Replay CUDA graphs" FORCE)
+    # W8A16 resident Q8_0 weights: ggml-cuda's MMQ kernels quantize the
+    # ACTIVATION to q8_1, which is a second rounding upstream W8A16 does not
+    # take. The runtime sets LOOPMAP_CUDA_FORCE_CUBLAS by default (see
+    # configure_backend_env) so Q8_0 W8A16 goes through cuBLAS dequantization
+    # (dequant weight -> F16/F32 GEMM, no activation quantization). Set
+    # LOOPMAP_W8A16_MMQ=1 for the native MMQ speed arm. The compile option
+    # below pins the exact path for an A/B binary; it is off by default so the
+    # runtime choice stays available.
+    set(GGML_CUDA_FORCE_CUBLAS ${LOOPMAP_W8A16_CUBLAS} CACHE BOOL "" FORCE)
 endif()
 if(LOOPMAP_GGML_METAL)
     set(GGML_METAL   ON CACHE BOOL "" FORCE)
@@ -117,7 +127,9 @@ set(LOOPMAP_GGML_SOURCES
     src/backend.cpp
     src/camera.cpp
     src/loopmap_graph.cpp
+    src/schedule.cpp
     src/sp_comm.cpp
+    src/sparse_attn.cpp
 )
 if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/src/capi.cpp)
     list(APPEND LOOPMAP_GGML_SOURCES src/capi.cpp)
@@ -176,7 +188,7 @@ if(LOOPMAP_GGML_BUILD_CLI)
 endif()
 
 if(LOOPMAP_GGML_BUILD_TESTS)
-    foreach(_t test_capi test_fa_f32acc test_loop_parity test_s2_independence test_schedule_equivalence test_sp_dist)
+    foreach(_t test_capi test_fa_f32acc test_loop_parity test_s2_independence test_schedule_equivalence test_schedule_options test_sp_dist)
         if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/tests/${_t}.cpp)
             add_executable(${_t} tests/${_t}.cpp)
             target_link_libraries(${_t} PRIVATE loopmap_ggml)

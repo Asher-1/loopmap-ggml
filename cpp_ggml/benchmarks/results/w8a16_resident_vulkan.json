@@ -1,0 +1,104 @@
+{
+  "device": "vulkan",
+  "gguf": "models/gguf/loopmap-f16.gguf",
+  "frames": "/tmp/frames336x512.bin",
+  "fixed_passes": 11,
+  "arms": {
+    "resident": {
+      "weights_buffer_bytes": 1857116400,
+      "w8a16_resident_bytes": 965246976,
+      "w8a16_f16_bytes": 1811939328,
+      "device_free_bytes": 21009530880,
+      "device_used_bytes": 5005639680,
+      "inference_total_best_ms": 321.6112,
+      "executed_steps": 11,
+      "label": "resident"
+    },
+    "oldstage": {
+      "weights_buffer_bytes": 2915260656,
+      "w8a16_resident_bytes": 0,
+      "w8a16_f16_bytes": 1811939328,
+      "device_free_bytes": 19935854592,
+      "device_used_bytes": 6079315968,
+      "inference_total_best_ms": 305.1886,
+      "executed_steps": 11,
+      "label": "oldstage"
+    },
+    "noq": {
+      "weights_buffer_bytes": 2915260656,
+      "w8a16_resident_bytes": 0,
+      "w8a16_f16_bytes": 0,
+      "device_free_bytes": 19970654208,
+      "device_used_bytes": 6044516352,
+      "inference_total_best_ms": 305.3069,
+      "executed_steps": 11,
+      "label": "noq"
+    }
+  },
+  "numeric_vs_oldstage": {
+    "signal": {
+      "max_rel": 0.0,
+      "mean_rel": 0.0,
+      "rms_rel": 0.0,
+      "max_abs_rel": 0.0,
+      "bit_exact": true
+    },
+    "pose_enc": {
+      "max_rel": 0.0,
+      "mean_rel": 0.0,
+      "rms_rel": 0.0,
+      "max_abs_rel": 0.0,
+      "bit_exact": true
+    },
+    "c2w": {
+      "max_rel": 0.0,
+      "mean_rel": 0.0,
+      "rms_rel": 0.0,
+      "max_abs_rel": 0.0,
+      "bit_exact": true
+    },
+    "intrinsics": {
+      "max_rel": 0.0,
+      "mean_rel": 0.0,
+      "rms_rel": 0.0,
+      "max_abs_rel": 0.0,
+      "bit_exact": true
+    },
+    "depth": {
+      "max_rel": 0.0,
+      "mean_rel": 0.0,
+      "rms_rel": 0.0,
+      "max_abs_rel": 0.0,
+      "bit_exact": true
+    },
+    "points": {
+      "max_rel": 0.0,
+      "mean_rel": 0.0,
+      "rms_rel": 0.0,
+      "max_abs_rel": 0.0,
+      "bit_exact": true
+    }
+  },
+  "controlled_memory": {
+    "resident_free_bytes": 21109800960,
+    "noq_free_bytes": 20054081536,
+    "device_free_saving_bytes": 1055719424,
+    "weights_buffer_saving_bytes": 1058144256
+  },
+  "w8a16_saving_vs_noq": {
+    "weights_buffer_bytes": 1058144256,
+    "device_used_bytes": 1038876672,
+    "resident_fraction": 0.6370327113556051
+  },
+  "speed": {
+    "resident": 321.6112,
+    "oldstage": 305.1886,
+    "noq": 305.3069
+  },
+  "resident_oldstage_gate": {
+    "tolerance": "bit-exact (max_rel == 0, all six metrics + K_stop)",
+    "numeric_bit_exact": true,
+    "k_stop_equal": true,
+    "pass": true
+  }
+}

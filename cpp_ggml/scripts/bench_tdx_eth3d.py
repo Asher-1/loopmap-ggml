@@ -400,7 +400,7 @@ def pose_only_metrics(batch, preds, n_views):
     }
 
 
-def dense_metrics(batch, preds, n_views):
+def _dense_metrics_impl(batch, preds, n_views):
     """The official metric path (shared with bench_official_eth3d.py)."""
     gt_info, pr_info, valid_masks = get_all_info_for_metric_computation(
         batch, preds
@@ -478,6 +478,19 @@ def dense_metrics(batch, preds, n_views):
         calculate_auc_np(rr, tt, max_threshold=30)[0] * 100
     )
     return out
+
+
+def dense_metrics(batch, preds, n_views):
+    """Metric path with TF32 off (metric bmm must be exact FP32)."""
+    prev_m = torch.backends.cuda.matmul.allow_tf32
+    prev_c = torch.backends.cudnn.allow_tf32
+    torch.backends.cuda.matmul.allow_tf32 = False
+    torch.backends.cudnn.allow_tf32 = False
+    try:
+        return _dense_metrics_impl(batch, preds, n_views)
+    finally:
+        torch.backends.cuda.matmul.allow_tf32 = prev_m
+        torch.backends.cudnn.allow_tf32 = prev_c
 
 
 WORST = {

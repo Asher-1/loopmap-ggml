@@ -196,8 +196,7 @@ def main() -> None:
         else:
             fix = (
                 "  that tier's support was removed from the converter; its "
-                "landed evidence is in benchmarks/results/"
-                "tier_attribution.md and models/MODEL_CARDS.md"
+                "landed evidence is in models/MODEL_CARDS.md"
             )
         raise SystemExit(
             f"{args.gguf} is missing. The {tier} tier was dropped and its "

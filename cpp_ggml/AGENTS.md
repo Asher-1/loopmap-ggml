@@ -10,19 +10,31 @@ this project is benchmarked against:
 
 > <https://huggingface.co/Asher-1/multi_view_recon/tree/main>
 
-`loopmap-f16.gguf`, `loopmap-q8_0.gguf` and `loopmap-tiny-f32.gguf` are
-published and byte-identical to the local ones. `models/gguf/` is gitignored, so
-a fresh clone has **no** model files — fetch them (`hf download
-Asher-1/multi_view_recon loopmap-f16.gguf loopmap-q8_0.gguf
-loopmap-tiny-f32.gguf --local-dir models/gguf`) before running any gate or
-bench.
+`loopmap-f16.gguf` and `loopmap-q8_0.gguf` are published and byte-identical to
+the local ones. `models/gguf/` is gitignored, so a fresh clone has **no** model
+files — fetch them (`hf download Asher-1/multi_view_recon loopmap-f16.gguf
+loopmap-q8_0.gguf loopmap-tiny-f32.gguf --local-dir models/gguf`) before
+running any gate or bench.
 
 `loopmap-tiny-f32.gguf` is a regression fixture, not an accuracy model: random
 weights with a different head geometry. It is published so the tiny gate can run
 without a torch env, and rebuilds in seconds with
-`convert_loopmap_to_gguf.py --tiny`. The K-quant tiers (q6_K, q5_K) were
+`convert_loopmap_to_gguf.py --tiny`. Its `trunc_normal_` blocks depend on the
+torch initializer stream, so the published fixture (built under an older torch)
+does not match the current `make_tiny_model()` (root-caused 2026-12-17: the
+170 differing tensors are exactly the `trunc_normal_` weights; kaiming/uniform
+biases and aggregator weights match). The local fixture was rebuilt from the
+current conftest with the converter; if the downloaded copy does not match
+your torch's `make_tiny_model()`, rebuild it locally before running the tiny
+gate row. The K-quant tiers (q6_K, q5_K) were
 removed together with their converter / gate / benchmark support;
-`models/MODEL_CARDS.md` records why they are not supported.
+`models/MODEL_CARDS.md` records why they are not supported. The retired
+130-set 2-view result files, the pre-unification 336x512 latency files,
+`tier_attribution.*` and the q5_K evidence cells were deleted in the
+2026-12-17 cleanup; sections below that cite them record historical
+measurements only. Current accuracy headlines use the TDX-style ETH3D
+multi-view protocol (`bench_multiview_fleet.py`, `fleet/README.md`); fleet
+latency is `fleet/fleet_latency_unified.json`.
 
 ## Iron rules
 
@@ -91,8 +103,9 @@ removed together with their converter / gate / benchmark support;
    no reason to ship it. `bench_official_eth3d.py --torch-tier-gguf <gguf>` is
    that arm and writes BOTH arms' per-set `K_stop` to `<out>.sets.json`;
    `scripts/weight_error_budget.py` does the same split in weight space. Read
-   `benchmarks/results/tier_attribution.md` before quoting a tier's accuracy,
-   and never "fix" a tier gap by changing a threshold or a profile.
+   `models/MODEL_CARDS.md` (Removed tiers) and
+   `benchmarks/results/gate_quant_tier_matched.md` before quoting a tier's
+   accuracy, and never "fix" a tier gap by changing a threshold or a profile.
    **Name the profile with the number.** Those +0.308 / +0.154 are the FAST
    profile; under the exact-f32 parity profile q5_K's implementation term is
    **−6.923** (cpp 74.000 against the same tier-matched torch 80.923), because
@@ -125,6 +138,7 @@ every per-lever number are keyed by, so they survive the rollup unchanged.
 | `0011-ggml-vulkan-norm-mul-add-fusion.patch` | `norm.comp` (optional fused affine at bindings 2/3, `precise` on the row reduction) + `vulkan-shaders-gen.cpp` (four `norm_f32_mul_add*` variants) + `ggml-vulkan-types.h` + `ggml-vulkan.cpp` (pipeline select, `ggml_vk_norm_fused`, the `NORM_MUL_ADD` fusion pattern) | upstream Vulkan has **no** norm fusion at all (ggml-cuda has one in `fusion.cu`), so every LayerNorm cost three full passes over the tensor — 192 MUL + 192 ADD nodes per refine pass. **Vulkan f16 358.7 -> 332.5 ms.** The `precise` qualifiers (SPIR-V `NoContraction`) are load-bearing: the fused variant is a separate SPIR-V module, and without them the driver's contraction decisions differ, so fused and unfused are not the same number. With them the two are bit-identical (`GGML_VK_DISABLE_FUSION=1` A/B: depth maxdiff 0.0). |
 | `0012-ggml-vulkan-split-k-factor.patch` | `ggml-vulkan.cpp`: the split-K **factor** of the 88-tile branch, 2x -> 4x | 0010 picked the factor 2 without measuring it: 88 tiles on 128 cores is 1.375 waves at 2x, so the last wave is 27 % empty; 4x is 2.75 waves. Fixed-step profile (`--no-adaptive --max-steps 11`, 4 interleaved rounds): fc2 `m=1024 n=1378 k=4096` 48.76 -> 37.49 ms, whole refine 283.5 -> 272.5 ms, 4/4 rounds won, **1.042x**; end-to-end interleaved 6/6 rounds, 1.037x by min. **Not bit-exact** — split-K changes the summation order: 1.5e-6 / 2.7e-6 absolute under the parity profile, 2e-3 – 6e-2 under the fp16-accumulating fast profile; `K_stop` 11 on both. Arms: `LOOPMAP_VK_SPLIT_K` (=2 restores the old default), `LOOPMAP_NO_VK_SPLIT_K` (=1). |
 | `fa-f32acc` (LoopMap lever inside `loopmap-ggml-cuda.patch`) | `src/ggml-cuda/fattn-mma-f16.cuh`, `fattn.cu`, template instances `ncols1_{16,32,64}-ncols2_1`: `mma_tile_sizes_sel` selects a **float** `T_C_VKQ` tile when `ggml_flash_attn_ext` carries `GGML_PREC_F32`; query-length dispatch picks ncols1 16/32/64; F32 shared-memory combine; dedicated dispatch enum + alloc-size case | the upstream Turing/Ampere/Ada MMA kernel accumulates the softmax-weighted V sum **and its half-precision online-softmax rescale** in FP16 (`mma.sync ... f16.f16.f16.f16`), so long key axes drift even under the parity profile. The ME global block must stay flash (an explicit F32 softmax materializes O(T·N) scores), so the fix is an F32 VKQ accumulator, not exact attention. Dispatch boundary: `GGML_PREC_F32` on `ggml_flash_attn_ext` selects it only for head_dim 64 at Q/K/V, GQA=1, `Q->ne[1] > 1` (single-query decode stays on VEC), mask-free/no sinks/no kv_rows/no bias/no ALiBi/no softcap, Turing MMA available and `cc >= Ampere` (Turing ncols>32 has no device code); unsupported F32 requests warn once and fall back to the default kernel. The extra float shared-memory combine buffer/path is gated on `use_f32acc` so the default AMD HIP float `T_C_VKQ` keeps the upstream half combine layout/allocation. `src/loopmap_graph.cpp` marks the ME global flash output `GGML_PREC_F32` for CUDA; `LOOPMAP_NO_CUDA_ME_FA_F32ACC` is the same-binary OFF arm. Vulkan ME global follows `fa_acc32()` (`LOOPMAP_NO_FA_ACC32`, or `LOOPMAP_NO_VK_ME_FA_ACC32` for ME-only); in fp16 shaders Vulkan f32acc makes the score/softmax `ACC_TYPE` float while the output accumulator `O_TYPE` remains `FLOAT_TYPE` (float16_t), and parity's `GGML_VK_DISABLE_F16` switches the whole shader to float. ScanNet++ 128 target: CUDA **96.302 AUC@5 / 0.0997 ray_dirs_err_deg** vs same-binary OFF **93.580 / 0.2660** (torch 96.198 / 0.1034); cost +2.96%/+3.11% min/median and Vulkan ME A/B in `patches.md` (`fa_f32acc_ab.json`, `fa_f32acc_vk_ab.json`). |
+| `w8a16-exact` (inside `loopmap-ggml-cuda.patch` + `loopmap-ggml-vulkan.patch`) | `src/ggml-cuda/ggml-cuda.cu`: `ggml_cuda_mul_mat` checks `LOOPMAP_CUDA_FORCE_CUBLAS` and routes `Q8_0` src0 to `ggml_cuda_mul_mat_cublas` before MMVQ/MMQ; exact W8A16 F32-scale dequant (`loopmap_dequant_q8_0_f32scale`, packed payload), dst-F16 MUL_MAT path (`dst_f16`), Q8_0 included in the FP16-accumulate skip marker, raw-F16 cast absorption + `loopmap_chain_kernel`/`loopmap_bias_gelu`/QKV fusion (`fusion.cu`: chain P1/P2/P3, FC1 bias+GELU+c16 vectorized, QKV norm+rope+bias+V, warp64 head_dim64 kernel, f16_kv K/V output); `softmax.cu` warp-chunked bit-exact kernel; `ggml-cuda.h` device F16-preference query; Vulkan `dequant_q8_0_scale.comp` (16 elements/thread, two 16-byte vector stores) + pipeline | resident W8A16 Q8_0 weights call the F32 per-row scale side tensor (not Q8_0's fp16 block scale) and use the same FP16-accumulate policy as the old staging path: resident vs oldstage is **bit-exact** on CUDA/Vulkan. `LOOPMAP_W8A16_MMQ=1` opts into native MMQ (comparison arm: 293.7 ms vs 198.7 ms exact on fixed-11 S=2 fast), `LOOPMAP_W8A16_CUBLAS=ON` pins exact, `LOOPMAP_W8A16_PACKED=0` / `LOOPMAP_W8A16_DEQUANT_STAGE=1` are A/B controls. Speed knobs: `LOOPMAP_NO_CUDA_F16_LINEAR`, `LOOPMAP_NO_CUDA_F16_RAW`, `LOOPMAP_QKV_WARP_OFF`, `LOOPMAP_NO_GELU_VEC2`, `LOOPMAP_NO_SM_FUSE`, `LOOPMAP_NO_FAST_SOFTMAX` (all verified bit-exact vs OFF). Same-protocol S=2 336x512 fast: C++ upstream-auto **182.4 ms** vs torch upstream default **188.6 ms** (`bench_latency_cuda_f16_upstream.json`, 1.034x; 10 adaptive passes both); fixed 11-pass CLI **198.7 ms** (old 317.4; Vulkan resident 451.9 -> 321.6 ms after vectorizing the exact dequant shader, bit-exact). |
 
 Full table, A/B numbers, the not-ported list and the two facts that contradict
 the plan's porting notes: `benchmarks/results/patches.md`.
@@ -180,13 +194,16 @@ stayed on a native integer path and at run time it executed the same cuBLAS F16
 where the f32 reference needs 11, under both kernel profiles, on both
 backends, and with torch running those same weights. No implementation lever
 can close that: the extra passes come from the weights, which is why the tier
-is gone. Evidence: `benchmarks/results/tier_attribution.md`.
+is gone. Evidence: `models/MODEL_CARDS.md` (Removed tiers) and
+`benchmarks/results/gate_quant_tier_matched.md`.
 
 The Vulkan margin is 7-8 %, up from 1.5 % before patch 0012. Re-measured
 2026-12-14 with a per-second GPU sampler over the whole run: no foreign compute
 process appeared inside any window and utilisation fell to 5 % between rounds.
 Evidence: `benchmarks/results/bench_latency_{cuda,vulkan}_{f16,q8_0,q5_K}_fast.json`
-plus the `_fixed11` and `_tiermatched` variants.
+plus the `_fixed11` and `_tiermatched` variants (those historical 336x512
+files were deleted in the 2026-12-17 cleanup; current fleet latency is
+`benchmarks/results/fleet/fleet_latency_unified.json`).
 
 **The accuracy half of the same requirement is measured on the SAME profile.**
 `scripts/bench_latency.py` runs the C++ arm with `--no-f32-accuracy`, so the
@@ -261,7 +278,8 @@ of 86.3-87.5; nothing else in the model changed.
 **The removed q5_K tier was not at f16 / q8_0 accuracy, and that was a tier
 property — measured, not argued.** It gave up 5.2-5.4 points of `pose_auc_5`
 on both backends, and the tier-matched arm settled where the points went
-(`benchmarks/results/tier_attribution.md`): hand torch those weights
+(`benchmarks/results/tier_attribution.md` historical record; that 130-set
+file was deleted in the 2026-12-17 cleanup): hand torch those weights
 and it scores **80.923**, i.e. it loses the same 5.538 points on its own, while
 the C++ came out **above** it. On the PARITY profile the same tier was worse
 still (74.000), because the parity profile leaves its weights native and
@@ -278,7 +296,7 @@ Vulkan q8_0 `86.923077 / 87.538462` (+0.615 implementation), and Vulkan parity
 `86.923077 / 86.923077` (0.000). The 2026-12-15 evening re-run of the q8_0
 tier-matched arms with torch TF32 off and the camera-head fix is recorded in
 `benchmarks/results/bench_official_eth3d_{cuda,vulkan}_q8_0_tiermatched.md`
-and `STATUS.md`; the continuous-metric and K_stop comparisons there, not the
+(deleted in the 2026-12-17 cleanup) and `STATUS.md`; the continuous-metric and K_stop comparisons there, not the
 old 86.923 headline, are the current tier-ceiling check.
 
 **Large-scene paper-dataset check (aligned 2026-12-16).** The paper's TDX
@@ -369,9 +387,10 @@ block additionally sets `GGML_PREC_F32` (CUDA routes it to the fa-f32acc F32
 VKQ-accumulator MMA variant; Vulkan follows `fa_acc32()` for the F32
 score/softmax shader); the S=2 gate uses the plain schedule, but the full
 matrix was re-run after that change and remains **21/21 on both profiles**
-(post-fix runs 2026-12-16T21:29:25+08:00 parity / 21:32:00+08:00 fast; evidence
-in `gate/gate_matrix.md` and `gate_fast/gate_matrix.md` with run timestamps and
-per-backend CLI hashes cpu `c0c33d4d` / cuda `c0201dc6` / vulkan `f0aa02af`),
+(final 2026-12-17 evening build: parity 22:26:42 / fast 22:29:35,
+cpu `23603af9` / cuda `ce6dacd4` / vulkan `b269f450`, schedule gate 24/24
+22:23:34; the earlier schedule-pass build ran parity 14:16:55 / fast 14:19:44
+with cpu `f3fd1440` / cuda `286ad1da` / vulkan `49c23220`),
 and `test_fa_f32acc` covers the 64-dim maskless GQA=1 kernel directly. Measured arms are
 documented in `STATUS.md` (full F32 accumulation everywhere: 286 ms CUDA /
 353 ms Vulkan; exact attention everywhere: 647 ms — all gate-clean but rejected
@@ -577,10 +596,100 @@ scale) is ~3x the measured f32 rounding floor of this run, calibrated the same
 way the gate floors are. Do not widen it to make a stage pass: a real stage bug
 shows up as a whole-tensor mismatch, not as a 1e-6 relative drift.
 
+## Unified schedule alignment (upstream 08f4522)
+
+* **Preset resolution is shared and testable.** `src/schedule.cpp` resolves
+  `accelerate` (`auto|balanced|sparse|low_vram|off`) and `memory_efficient`
+  (`auto|on|offload|low_vram|off`) for CLI and C API exactly like upstream
+  `resolve_accelerated` / `resolve_memory_efficient` / `LoopMapper.__init__`,
+  with one deliberate extension: ggml has no Triton requirement, so `auto`
+  acceleration resolves `balanced` on every GPU backend (CUDA/Vulkan/Metal) and
+  `off` on CPU. Explicit GPU-only presets fail on CPU (C API `loopmap_load`
+  returns NULL and sets last_error). `sequence_parallel` requires memory
+  efficiency. `accelerate` on with `memory_efficient=off` uses the single-tile
+  chunked inventory (`chunk_tokens<=0` expands to `max(8192, local tokens)`),
+  matching upstream `unchunked_memory_for_tokens`. `test_schedule_options`
+  locks the whole matrix down. `RuntimeOptions` constructed directly keeps the
+  legacy defaults (`memory_efficient=false`, `accelerated=false`,
+  `quantize_weights=false`; `retained_outputs=-1` auto is the one default that
+  moved) so old C++ tests stay on the plain graph unless they set it.
+* **Defaults changed on GPU.** CLI/C API default `accelerate=auto`,
+  `memory_efficient=auto` resolves on CUDA/Vulkan to accelerated `balanced` +
+  chunked/offload ME + W8A16 (`432` trunk linears via
+  `is_w8a16_weight_name`). Historical raw/tier gates and benches must pin
+  `--accelerate off --memory-efficient off --no-quantize-weights` (all scripts
+  already do). The CLI flag now requires a value (`--memory-efficient on|...`),
+  matching upstream argparse. When the resolved geometry fits one frame chunk
+  and one query chunk with no offload/sparse/SP, the scheduler uses the plain
+  three-graph inventory (`single_tile_plain`; `LOOPMAP_NO_SINGLE_TILE=1`
+  forces the chunked arm for A/B). Measured S=2 336x512, 11 passes: 323.5 ms
+  plain vs 392.8 ms chunked (`bench_single_tile_cuda.json`). The three explicit
+  memory modes are complete: `on` keeps x_0/latent/taps on device, `offload`
+  moves them to host, and `low_vram` is the 16,384-token / 250,000-patch preset
+  (`benchmarks/results/memory_modes_cuda.md`).
+* **W8A16 keeps INT8 resident as Q8_0.** `stage_weights` quantizes per output
+  row (`absmax/127`, round-half-even, clamp `[-127,127]`) and fills Q8_0
+  blocks with the exact int8 payload (`d = 1` marker) plus a separate **F32
+  row-scale tensor** attached through `ggml_mul_mat_ext`. On
+  `loopmap-f16.gguf` the 432 trunk weights are 0.963 GB instead of 1.812 GB
+  F16; the staged buffer drops 2.915 -> 1.854 GB and the controlled
+  `ggml_backend_dev_memory` delta is ~1.06 GB (`scripts/bench_w8a16.py`,
+  `benchmarks/results/w8a16_resident_*`). CUDA consumes the F32 scale in
+  `loopmap_dequant_q8_0_f32scale*` (`LOOPMAP_CUDA_FORCE_CUBLAS` routes Q8_0
+  away from MMQ so activations are not q8_1-quantized); Vulkan consumes it in
+  the `dequant_q8_0_scale` shader/pipeline (16 contiguous elements per thread,
+  two 16-byte vector stores; fixed-11 resident 451.9 -> 321.6 ms, bit-exact)
+  and skips the post-scale pass. The FP16-accumulate skip marker now also
+  covers Q8_0 (MMQ arm excluded), so
+  resident and old-staging are **bit-exact** on CUDA/Vulkan (all six metrics
+  + K_stop; `bench_w8a16.py` fails on any non-zero delta). Clean fixed-11 S=2
+  fast resident timing: CUDA 198.7 ms (oldstage 191.5 / noq 187.9 / MMQ 293.7),
+  Vulkan 321.6 ms (oldstage 305.2 / noq 305.3). `LOOPMAP_W8A16_MMQ=1` opts
+  into native MMQ (still inside the `w8a16` gate tier but no longer
+  weight-only; slower than the fused exact path on these frames);
+  `LOOPMAP_W8A16_DEQUANT_STAGE=1` restores the old staging arm;
+  `LOOPMAP_W8A16_CUBLAS=ON` at configure time pins exact. Parity
+  keeps F32 staging as the numeric reference. `ls_fold()` stays off while
+  quantizing. Tolerance design, root-cause decomposition and before/after
+  evidence: `benchmarks/results/w8a16_tolerance.md`; the W8A16 schedule-gate
+  tolerances were recalibrated to ~2x fresh floors and extended with
+  scale-normalized `rms_rel`/`max_abs_rel` gates in `cmp_gate_loopmap.py`.
+* **Adaptive stopping and retained outputs.** The patch term is the two-stage
+  mean (mean per frame, then mean over frames); SP reports per-frame sums and
+  divides by the global view count. `retained_outputs=auto` mirrors upstream
+  `can_be_endpoint`: taps are captured only on passes that can be an endpoint,
+  are in `decode_steps`, or are a resumed last pass; explicit dense/camera/none
+  keep the fixed layout. `test_schedule_equivalence` kept the earlier
+  chunked/offload/SP bit-identity checks after this change.
+* **Sparse global attention** (`src/sparse_attn.cpp`) mirrors upstream
+  `sparse_ops.py` on host buffers: per-head query k-means (D²+Gumbel seeding,
+  BF16-rounded assignment, 4 Lloyd iterations; warm start 2 iterations on pass
+  2 and 1 later), water-filling PPS threshold on a key subsample, exact/tail
+  counts per split, safety slots, 24-bit fixed-point systematic sampling,
+  Horvitz-Thompson/Hajek tail correction, BF16 Q/K/V/probs/output rounding.
+  It uses its own deterministic xoshiro RNG (`seed + layer + 1009*rank`) rather
+  than torch's Philox stream: sampled masks differ from torch, so exact K_stop
+  is not guaranteed on arbitrary frames even though the gate's three modes
+  matched; the `sparse` gate tier (measured over CUDA/Vulkan × profiles × modes
+  with budget=0.5, min_sampled_keys=64) is the regression floor. Warm-start
+  centroids live in `LoopMapState`; state files are v2 (`LMAPST02`) and v1 is
+  still readable. In-process SP restores all ranks' sessions, and multi-process
+  `--num-gpus` resume now exports/imports each rank's session through the
+  SpComm variable-length blob channel, so resume is bit-exact across processes
+  too (`test_sp_dist`).
+* **Schedule gate.** `scripts/e2e_schedule_gate.sh loopmap` generates torch
+  upstream-default (`--upstream-schedule`) and sparse references on CUDA and
+  compares them with C++ default auto / sparse on CUDA and Vulkan, parity and
+  fast, three modes, using `cmp_gate_loopmap.py --tier w8a16|sparse`
+  (`benchmarks/results/gate_schedule/`). It is complementary to the 21-cell
+  raw-tier matrix; `bench_torch_loopmap.py` / `bench_latency.py` accept
+  `--upstream-schedule` to time the same default schedule on both arms.
+
 ## Gate method
 
 ```bash
 LOOPMAP_PY=<python with torch+gguf+safetensors> bash scripts/e2e_gate_matrix.sh loopmap
+LOOPMAP_PY=<python with CUDA torch+triton+gguf+safetensors> bash scripts/e2e_schedule_gate.sh loopmap
 ```
 
 Reference dumps come from `scripts/dump_torch_loopmap.py` (torch on CPU, i.e.
@@ -588,7 +697,9 @@ no bf16 autocast, so the reference is f32). The matrix is
 {backend} × {f16, q8_0} × {fixed K=4 / default rule K≤8 / firing rule
 cutoff 0.5} plus the tiny model; missing builds or GGUFs are reported as SKIP,
 never as PASS. Current status and the measured floors live in
-`benchmarks/results/gate/` (21/21 PASS over the shipped set). The
+`benchmarks/results/gate/` (21/21 PASS over the shipped set). The schedule
+gate adds the upstream-default `w8a16` and forced-`sparse` cells
+(`benchmarks/results/gate_schedule/`, 24/24 PASS). The
 K-quant tiers (q6_K, q5_K) are not selectable any more: their converter
 mapping, `cmp_gate_loopmap.py` tolerance row and gate evidence were deleted
 with the tiers (`models/MODEL_CARDS.md`).
@@ -613,9 +724,8 @@ torch flipped K_stop 4 -> 5 the moment it got the q6_K weights, and the C++
 cell agreed with that run (K_stop 5 = 5) — so the flip is the tier, not the
 C++. The tier-matched layer's landed run is **9/9 PASS** on the final
 binaries (q8_0 cells, 2026-12-15 22:35; the earlier 18-row run that also
-carried the removed q5_K rows is kept as
-`gate_quant_tier_matched_with_q5_K_history.{md,json}`; the q6_K rows were
-deleted with the tier), and a fresh run defaults to `--tiers q8_0`. The signal tolerance it
+carried the removed q5_K rows, like the q6_K rows, was deleted in the
+2026-12-17 cleanup), and a fresh run defaults to `--tiers q8_0`. The signal tolerance it
 applies is `cmp_gate_loopmap.TOL[tier]["signal"]`, never a new number, and the
 f32-reference matrix is kept unchanged alongside it.
 
@@ -653,6 +763,26 @@ them), so the rule here is: run the suite with `-p no:randomly`, and do not
 "fix" it from `cpp_ggml/`.
 
 ## Schedule pitfalls (P2)
+
+* **The GPU default is no longer plain.** `--memory-efficient` with no value
+  now errors; `--accelerate auto` + `--memory-efficient auto` on CUDA/Vulkan
+  selects accelerated balanced + ME + W8A16. Any new gate/bench script that
+  compares against older raw references must pin `--accelerate off
+  --memory-efficient off --no-quantize-weights` (or pass `accelerate=off`,
+  `memory_efficient=off`, `quantize_weights=False` in the C API).
+* **Sparse sessions and state.** `LoopMapState` v2 carries preset fields plus
+  per-layer FP32 warm-start centroids; state comparison includes all of them,
+  so resuming with a different preset/seed/budget is rejected. Multi-process
+  SP resume exchanges each rank's session over SpComm (`send/recv_blob_*`) and
+  gathers it back on state export; `test_sp_dist` covers the v2 file round trip
+  and a two-rank sparse resume that matches the uninterrupted in-process SP
+  run bit-for-bit (pose/depth/points/signals 0.0).
+* **Sparse host attention cost.** The C++ engine runs the planner and attention
+  on host buffers (downloads Q/K/V, uploads the result per global layer). It is
+  numerically aligned with upstream `sparse_ops.py` on the gate frames, but at
+  small S it is slower than the dense path; it only triggers above
+  `dense_token_threshold` or for the `sparse` preset. The balanced preset uses
+  dense global attention on the S=2 gate frames.
 
 * A shared gallocr **frees its pool** whenever a reserve needs a bigger chunk
   (`ggml-alloc.c`: `ggml_vbuffer_free` then re-alloc). Graphs already allocated

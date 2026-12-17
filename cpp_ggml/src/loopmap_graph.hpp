@@ -83,15 +83,42 @@ struct RuntimeOptions {
     bool memory_efficient = false;
     // Target rows per chunk (>= 8192, the python MIN_CHUNK_TOKENS: below that
     // GEMM/flash heuristics pick other kernels than the unchunked call).
+    // <= 0 is the upstream unchunked_memory_for_tokens sentinel: the runtime
+    // expands it to max(8192, local tokens) at init (single tile).
     int chunk_tokens = 65536;
     // Total patches above which x_0, the latent and the dense taps live in
     // host memory and move to the device one chunk at a time (-1 = never).
     int host_offload_above_patches = -1;
     // Which cached layers a refinement step keeps: 0 = all four (dense head),
-    // 1 = the final layer's camera/register tokens (camera head), 2 = none.
-    // The loop decodes only the passes it needs, so steps that are not decoded
-    // can drop everything (the python loop keeps "dense" for every step).
-    int retained_outputs = 0;
+    // 1 = the final layer's camera/register tokens (camera head), 2 = none,
+    // -1 = upstream automatic schedule: dense on passes that can be an
+    // endpoint or are decoded, none otherwise (when accelerated or
+    // memory-efficient inference is active).
+    int retained_outputs = -1;
+    // Per-channel symmetric INT8 trunk weight quantization (W8A16,
+    // loopmap.models.weight_quantization): applies to the image_encoder and
+    // aggregator linears (bb.blocks.*, agg.frame.*, agg.inter.*). Resolved by
+    // schedule resolution (default on for GPU memory-efficient models) and
+    // applied at weight staging.
+    bool quantize_weights = false;
+
+    // ---- accelerated inference (loopmap.models.accelerated) ----
+    // Native ggml fast path + hybrid dense/sparse global attention
+    // (AcceleratedInference). The preset name/config fields mirror the
+    // upstream dataclass; when the global token count exceeds
+    // dense_token_threshold (or dense_token_threshold == 0, or the preset is
+    // low_vram/sparse), global inter-frame blocks use ASAP3R-style clustered
+    // importance-sampled attention with warm-started k-means centroids.
+    bool accelerated = false;
+    std::string accelerate_preset = "off";
+    float sparse_budget = 0.01f;
+    int dense_token_threshold = 53248;
+    int min_sampled_keys = 2560;
+    bool warm_start_kmeans = true;
+    int accelerate_seed = 31;
+    // Resolved memory preset name (for state/settings comparison); "off",
+    // "on", "offload", "low_vram", "balanced-auto".
+    std::string memory_preset = "off";
 
     // ---- sequence-parallel schedule (loopmap.models.sequence_parallel_inference) ----
     // Number of ranks the views are split across (1 = off). Each rank owns a
@@ -143,11 +170,35 @@ struct LoopMapOutputs {
     // wall-clock timings (ms) filled by run(): "build_graphs", "encode",
     // "refine_total", "decode_total", "inference_total".
     std::map<std::string, double> timing_ms;
+    // Resident weight accounting: total staged backend buffer, the W8A16 trunk
+    // bytes actually staged as INT8, and the F16-equivalent size of those
+    // weights (so hosts can quantify the saving without parsing logs).
+    size_t weights_buffer_bytes = 0;
+    size_t w8a16_resident_bytes = 0;
+    size_t w8a16_f16_bytes = 0;
+    // Device free/total memory sampled after graph construction (0/0 when the
+    // backend does not report it). The difference between the W8A16 and
+    // --no-quantize-weights runs is the realized VRAM saving.
+    size_t device_free_bytes = 0;
+    size_t device_total_bytes = 0;
+    // Per-iteration timed inference totals recorded by the CLI `--repeats`
+    // loop (empty for one-shot/batch calls), so benchmark harnesses can
+    // quote the same steady-state P50 the fleet protocol uses.
+    std::vector<double> iterations_ms;
 
     const LoopMapPass* primary() const {
         auto it = passes.find(stop_step);
         return it == passes.end() ? nullptr : &it->second;
     }
+};
+
+// Accelerated sparse attention session (loopmap AcceleratedSession): the
+// pass counter and the per-global-layer k-means centroids reused as the
+// warm-start initialisation on passes >= 2. One session per runtime/rank;
+// `centroids[layer]` is empty when the layer never ran sparse attention.
+struct SparseSessionState {
+    int step = 0;
+    std::vector<std::vector<float>> centroids;  // [layer][nh*G*dh] fp32
 };
 
 // Everything a refinement loop needs to continue (loopmap.inference.LoopState).
@@ -178,7 +229,20 @@ struct LoopMapState {
     int chunk_tokens = 0;
     int host_offload_above_patches = -1;
     int retained_outputs = 0;
+    // Accelerated / W8A16 settings (LoopMapper._state_settings).
+    bool accelerated = false;
+    std::string accelerate_preset = "off";
+    float sparse_budget = 0.01f;
+    int dense_token_threshold = 53248;
+    int min_sampled_keys = 2560;
+    bool warm_start_kmeans = true;
+    int accelerate_seed = 31;
+    std::string memory_preset = "off";
+    bool quantize_weights = false;
     std::string backend;
+    // Accelerated sparse-attention session(s) (one per rank; empty without
+    // sparse attention).
+    std::vector<SparseSessionState> sparse_sessions;
 };
 
 bool save_loopmap_state(const LoopMapState& state, const std::string& path);

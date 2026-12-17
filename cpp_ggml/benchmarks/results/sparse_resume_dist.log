@@ -1,0 +1,102 @@
+[loopmap:ERROR] sequence parallelism over 2 ranks needs at least 2 views, got 1
+[loopmap:ERROR] sequence parallelism needs at least 2 ranks, got 1
+[loopmap] loaded models/gguf/loopmap-tiny-f32.gguf: 758 tensors, dtype=f32
+[loopmap]   arch=loopmap patch=16 dim=64 heads={enc 16, agg 4, cam 16} enc_depth=24 agg_depth=4 nreg=16 trunk=4
+[loopmap]   mean={0.485,0.456,0.406} std={0.229,0.224,0.225} taps={0,1,2,3} reg_blocks=1
+[loopmap] weights staged: 758 tensors, buffer 0.12 GB
+[loopmap] loopmap: weights staged, building graphs
+[loopmap] memory-efficient: 1 frame chunk(s) of <=1985 frames, 1 query chunk(s) of <=65536 tokens
+[loopmap] memory-efficient: retained=auto taps=4 rows=33 offload=device
+[loopmap] memory-efficient: 26 graphs, pool 0.00 GB
+[loopmap] sequence-parallel: 2 ranks over 2 views
+[loopmap] weights staged: 758 tensors, buffer 0.12 GB
+[loopmap] loopmap: weights staged, building graphs
+[loopmap] memory-efficient: 1 frame chunk(s) of <=1985 frames, 1 query chunk(s) of <=65536 tokens
+[loopmap] memory-efficient: retained=auto taps=4 rows=33 offload=device
+[loopmap] memory-efficient: 26 graphs, pool 0.00 GB
+[loopmap] sequence-parallel rank 0/2: 1 local view(s) (global 2)
+[loopmap] weights staged: 758 tensors, buffer 0.12 GB
+[loopmap] loopmap: weights staged, building graphs
+[loopmap] memory-efficient: 1 frame chunk(s) of <=1985 frames, 1 query chunk(s) of <=65536 tokens
+[loopmap] memory-efficient: retained=auto taps=4 rows=33 offload=device
+[loopmap] memory-efficient: 26 graphs, pool 0.00 GB
+[loopmap] loaded models/gguf/loopmap-tiny-f32.gguf: 758 tensors, dtype=f32
+[loopmap]   arch=loopmap patch=16 dim=64 heads={enc 16, agg 4, cam 16} enc_depth=24 agg_depth=4 nreg=16 trunk=4
+[loopmap]   mean={0.485,0.456,0.406} std={0.229,0.224,0.225} taps={0,1,2,3} reg_blocks=1
+[loopmap] sequence-parallel rank 1/2: 1 local view(s) (global 2)
+[loopmap] weights staged: 758 tensors, buffer 0.12 GB
+[loopmap] loopmap: weights staged, building graphs
+[loopmap] memory-efficient: 1 frame chunk(s) of <=1985 frames, 1 query chunk(s) of <=65536 tokens
+[loopmap] memory-efficient: retained=auto taps=4 rows=33 offload=device
+[loopmap] memory-efficient: 26 graphs, pool 0.00 GB
+[loopmap] weights staged: 758 tensors, buffer 0.12 GB
+[loopmap] loopmap: weights staged, building graphs
+[loopmap] memory-efficient: 1 frame chunk(s) of <=1 frames, 9 query chunk(s) of <=4 tokens
+[loopmap] accelerated: preset=sparse dense_threshold=0 global_tokens=66 -> sampled global attention (budget=0.5 min_keys=2 warm_start=on seed=31)
+[loopmap] memory-efficient: chunk_tokens=4 is below the python MIN_CHUNK_TOKENS (8192); chunk shapes this small are a stress test, not a shipped configuration
+[loopmap] memory-efficient: retained=auto taps=4 rows=33 offload=device
+[loopmap] memory-efficient: 77 graphs, pool 0.00 GB
+[loopmap] sequence-parallel: 2 ranks over 2 views
+[loopmap] weights staged: 758 tensors, buffer 0.12 GB
+[loopmap] loopmap: weights staged, building graphs
+[loopmap] memory-efficient: 1 frame chunk(s) of <=1 frames, 9 query chunk(s) of <=4 tokens
+[loopmap] accelerated: preset=sparse dense_threshold=0 global_tokens=66 -> sampled global attention (budget=0.5 min_keys=2 warm_start=on seed=31)
+[loopmap] memory-efficient: chunk_tokens=4 is below the python MIN_CHUNK_TOKENS (8192); chunk shapes this small are a stress test, not a shipped configuration
+[loopmap] memory-efficient: retained=auto taps=4 rows=33 offload=device
+[loopmap] memory-efficient: 77 graphs, pool 0.00 GB
+[loopmap] sparse attn layer 0: clusters=1 budget=32 splits=1 max_keys=128 sampled=128
+[loopmap] sparse attn layer 0: clusters=1 budget=32 splits=1 max_keys=128 sampled=128
+[loopmap] sparse attn layer 3: clusters=1 budget=32 splits=1 max_keys=128 sampled=128
+[loopmap] sparse attn layer 3: clusters=1 budget=32 splits=1 max_keys=128 sampled=128
+[loopmap] sparse attn layer 0: clusters=1 budget=32 splits=1 max_keys=128 sampled=128
+[loopmap] sparse attn layer 0: clusters=1 budget=32 splits=1 max_keys=128 sampled=128
+[loopmap] sparse attn layer 3: clusters=1 budget=32 splits=1 max_keys=128 sampled=128
+[loopmap] sparse attn layer 3: clusters=1 budget=32 splits=1 max_keys=128 sampled=128
+[loopmap] sparse attn layer 0: clusters=1 budget=32 splits=1 max_keys=128 sampled=128
+[loopmap] sparse attn layer 0: clusters=1 budget=32 splits=1 max_keys=128 sampled=128
+[loopmap] sparse attn layer 3: clusters=1 budget=32 splits=1 max_keys=128 sampled=128
+[loopmap] sparse attn layer 3: clusters=1 budget=32 splits=1 max_keys=128 sampled=128
+[loopmap] sparse attn layer 0: clusters=1 budget=32 splits=1 max_keys=128 sampled=128
+[loopmap] sparse attn layer 0: clusters=1 budget=32 splits=1 max_keys=128 sampled=128
+[loopmap] sparse attn layer 3: clusters=1 budget=32 splits=1 max_keys=128 sampled=128
+[loopmap] sparse attn layer 3: clusters=1 budget=32 splits=1 max_keys=128 sampled=128
+[loopmap] sequence-parallel rank 0/2: 1 local view(s) (global 2)
+[loopmap] weights staged: 758 tensors, buffer 0.12 GB
+[loopmap] loopmap: weights staged, building graphs
+[loopmap] memory-efficient: 1 frame chunk(s) of <=1 frames, 9 query chunk(s) of <=4 tokens
+[loopmap] accelerated: preset=sparse dense_threshold=0 global_tokens=66 -> sampled global attention (budget=0.5 min_keys=2 warm_start=on seed=31)
+[loopmap] memory-efficient: chunk_tokens=4 is below the python MIN_CHUNK_TOKENS (8192); chunk shapes this small are a stress test, not a shipped configuration
+[loopmap] memory-efficient: retained=auto taps=4 rows=33 offload=device
+[loopmap] memory-efficient: 77 graphs, pool 0.00 GB
+[loopmap] loaded models/gguf/loopmap-tiny-f32.gguf: 758 tensors, dtype=f32
+[loopmap]   arch=loopmap patch=16 dim=64 heads={enc 16, agg 4, cam 16} enc_depth=24 agg_depth=4 nreg=16 trunk=4
+[loopmap]   mean={0.485,0.456,0.406} std={0.229,0.224,0.225} taps={0,1,2,3} reg_blocks=1
+[loopmap] sequence-parallel rank 1/2: 1 local view(s) (global 2)
+[loopmap] weights staged: 758 tensors, buffer 0.12 GB
+[loopmap] loopmap: weights staged, building graphs
+[loopmap] memory-efficient: 1 frame chunk(s) of <=1 frames, 9 query chunk(s) of <=4 tokens
+[loopmap] accelerated: preset=sparse dense_threshold=0 global_tokens=66 -> sampled global attention (budget=0.5 min_keys=2 warm_start=on seed=31)
+[loopmap] memory-efficient: chunk_tokens=4 is below the python MIN_CHUNK_TOKENS (8192); chunk shapes this small are a stress test, not a shipped configuration
+[loopmap] memory-efficient: retained=auto taps=4 rows=33 offload=device
+[loopmap] memory-efficient: 77 graphs, pool 0.00 GB
+[loopmap] sparse attn layer 0: clusters=1 budget=32 splits=1 max_keys=128 sampled=128
+[loopmap] sparse attn layer 0: clusters=1 budget=32 splits=1 max_keys=128 sampled=128
+[loopmap] sparse attn layer 3: clusters=1 budget=32 splits=1 max_keys=128 sampled=128
+[loopmap] sparse attn layer 3: clusters=1 budget=32 splits=1 max_keys=128 sampled=128
+[loopmap] sparse attn layer 0: clusters=1 budget=32 splits=1 max_keys=128 sampled=128
+[loopmap] sparse attn layer 0: clusters=1 budget=32 splits=1 max_keys=128 sampled=128
+[loopmap] sparse attn layer 3: clusters=1 budget=32 splits=1 max_keys=128 sampled=128
+[loopmap] sparse attn layer 3: clusters=1 budget=32 splits=1 max_keys=128 sampled=128
+[loopmap] sparse attn layer 0: clusters=1 budget=32 splits=1 max_keys=128 sampled=128
+[loopmap] sparse attn layer 0: clusters=1 budget=32 splits=1 max_keys=128 sampled=128
+[loopmap] sparse attn layer 3: clusters=1 budget=32 splits=1 max_keys=128 sampled=128
+[loopmap] sparse attn layer 3: clusters=1 budget=32 splits=1 max_keys=128 sampled=128
+[loopmap] sparse attn layer 0: clusters=1 budget=32 splits=1 max_keys=128 sampled=128
+[loopmap] sparse attn layer 0: clusters=1 budget=32 splits=1 max_keys=128 sampled=128
+[loopmap] sparse attn layer 3: clusters=1 budget=32 splits=1 max_keys=128 sampled=128
+[loopmap] sparse attn layer 3: clusters=1 budget=32 splits=1 max_keys=128 sampled=128
+in-process sp: K_stop=3 executed=3 signals=2
+multi-process: pose 0.000e+00 c2w 0.000e+00 intr 0.000e+00 depth 0.000e+00 points 0.000e+00 signals 0.000e+00
+in-process sparse sp: K_stop=4 executed=4 signals=3
+sparse resume dist: pose 0.000e+00 depth 0.000e+00 points 0.000e+00 signals 0.000e+00 sessions=2
+ALL TESTS PASSED

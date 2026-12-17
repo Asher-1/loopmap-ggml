@@ -33,6 +33,15 @@
 //                            pass --max-steps M or --continue-steps N)
 //   --continue-steps N       with --resume-state: run N more passes
 //                            (LoopMapper.continue_loop)
+//   --accelerate P           unified acceleration preset (default auto):
+//                            auto|balanced|sparse|low_vram|off
+//   --memory-efficient P     unified memory schedule preset (default auto):
+//                            auto|on|offload|low_vram|off
+//   --no-quantize-weights    disable default W8A16 trunk quantisation
+//   C++ explicit overrides: --dense-token-threshold N, --sparse-budget F,
+//   --min-sampled-keys N, --no-warm-start-kmeans, --accelerate-seed N,
+//   --chunk-tokens N, --host-offload-above-patches N,
+//   --retained-outputs auto|dense|camera|none
 //
 // Multi-process sequence-parallel (ParallelLoopMapper):
 //   --num-gpus P (alias --sequence-parallel-processes P)
@@ -58,6 +67,7 @@
 #include "gguf_loader.hpp"
 #include "image_io.hpp"
 #include "loopmap_graph.hpp"
+#include "schedule.hpp"
 #include "sp_comm.hpp"
 
 #include <algorithm>
@@ -71,6 +81,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <limits>
 #include <map>
 #include <memory>
 #include <numeric>
@@ -264,6 +275,13 @@ bool write_outputs(const LoopMapOutputs& o, const std::string& prefix,
     }
     meta << "],\n  \"out_h\": " << o.out_h << ",\n";
     meta << "  \"out_w\": " << o.out_w << ",\n";
+    meta << "  \"weights_buffer_bytes\": " << o.weights_buffer_bytes
+         << ",\n";
+    meta << "  \"w8a16_resident_bytes\": " << o.w8a16_resident_bytes
+         << ",\n";
+    meta << "  \"w8a16_f16_bytes\": " << o.w8a16_f16_bytes << ",\n";
+    meta << "  \"device_free_bytes\": " << o.device_free_bytes << ",\n";
+    meta << "  \"device_total_bytes\": " << o.device_total_bytes << ",\n";
     meta << "  \"timing_ms\": {";
     first = true;
     for (const auto& [k, v] : o.timing_ms) {
@@ -273,6 +291,15 @@ bool write_outputs(const LoopMapOutputs& o, const std::string& prefix,
         first = false;
     }
     meta << (first ? "}\n" : "\n  }\n");
+    if (!o.iterations_ms.empty()) {
+        meta << ",\n  \"iterations_ms\": [";
+        for (size_t i = 0; i < o.iterations_ms.size(); i++) {
+            char buf[64];
+            snprintf(buf, sizeof(buf), "%.4f", o.iterations_ms[i]);
+            meta << (i ? ", " : "") << buf;
+        }
+        meta << "]";
+    }
     meta << "}\n";
     for (const char* suffix : {".meta.json", ".stop.json"}) {
         const std::string path = prefix + suffix;
@@ -435,6 +462,7 @@ int main(int argc, char** argv) {
     int sp_world = 0;
     int sp_master_port = 0;
     RuntimeOptions ropts;
+    ScheduleOptions sched;  // unified accelerate / memory_efficient presets
     // The parity profile is the DEFAULT (same as the C API's
     // loopmap_options_set_f32_accuracy, default 1): F32 attention built from
     // explicit ops instead of ggml_flash_attn_ext, plus the Vulkan
@@ -509,7 +537,40 @@ int main(int argc, char** argv) {
             continue_steps = std::stoi(next("--continue-steps"));
             continue_given = true;
         }
-        else if (a == "--memory-efficient") ropts.memory_efficient = true;
+        else if (a == "--accelerate") {
+            const std::string v = next("--accelerate");
+            if (v != "auto" && v != "balanced" && v != "sparse" &&
+                v != "low_vram" && v != "off") {
+                log_error("--accelerate must be auto|balanced|sparse|low_vram|off, "
+                          "got %s", v.c_str());
+                return 1;
+            }
+            sched.accelerate = v;
+        }
+        else if (a == "--memory-efficient") {
+            const std::string v = next("--memory-efficient");
+            if (v != "auto" && v != "on" && v != "offload" &&
+                v != "low_vram" && v != "off") {
+                log_error("--memory-efficient must be "
+                          "auto|on|offload|low_vram|off, got %s",
+                          v.c_str());
+                return 1;
+            }
+            sched.memory_efficient = v;
+        }
+        else if (a == "--no-quantize-weights")
+            sched.quantize_weights = 0;
+        else if (a == "--dense-token-threshold")
+            sched.dense_token_threshold =
+                std::stoi(next("--dense-token-threshold"));
+        else if (a == "--sparse-budget")
+            sched.budget = std::stod(next("--sparse-budget"));
+        else if (a == "--min-sampled-keys")
+            sched.min_sampled_keys = std::stoi(next("--min-sampled-keys"));
+        else if (a == "--no-warm-start-kmeans")
+            sched.warm_start_kmeans = 0;
+        else if (a == "--accelerate-seed")
+            sched.seed = std::stoi(next("--accelerate-seed"));
         else if (a == "--sequence-parallel")
             ropts.sequence_parallel = std::stoi(next("--sequence-parallel"));
         else if (a == "--num-gpus" ||
@@ -522,18 +583,23 @@ int main(int argc, char** argv) {
         else if (a == "--sp-master-port")
             sp_master_port = std::stoi(next("--sp-master-port"));
         else if (a == "--chunk-tokens")
-            ropts.chunk_tokens = std::stoi(next("--chunk-tokens"));
+            sched.chunk_tokens = std::stoi(next("--chunk-tokens"));
         else if (a == "--host-offload-above-patches")
-            ropts.host_offload_above_patches =
+            sched.host_offload_above_patches =
                 std::stoi(next("--host-offload-above-patches"));
         else if (a == "--retained-outputs") {
             const std::string v = next("--retained-outputs");
-            if (v == "dense") ropts.retained_outputs = 0;
-            else if (v == "camera") ropts.retained_outputs = 1;
-            else if (v == "none") ropts.retained_outputs = 2;
-            else {
-                log_error("--retained-outputs must be dense|camera|none, got %s",
-                          v.c_str());
+            if (v == "auto" || v == "dense") {
+                // auto leaves the sentinel unset (upstream automatic); dense=0
+                sched.retained_outputs =
+                    v == "auto" ? std::numeric_limits<int>::min() : 0;
+            } else if (v == "camera") {
+                sched.retained_outputs = 1;
+            } else if (v == "none") {
+                sched.retained_outputs = 2;
+            } else {
+                log_error("--retained-outputs must be "
+                          "auto|dense|camera|none, got %s", v.c_str());
                 return 1;
             }
         }
@@ -549,15 +615,20 @@ int main(int argc, char** argv) {
                 "[--decode-steps k,k] [--no-adaptive]\n"
                 "                [--save-state FILE] [--resume-state FILE] "
                 "[--continue-steps n]\n"
+                "                [--accelerate auto|balanced|sparse|low_vram|off]\n"
+                "                [--memory-efficient auto|on|offload|low_vram|off]\n"
+                "                [--no-quantize-weights] [--dense-token-threshold n]\n"
+                "                [--sparse-budget f] [--min-sampled-keys n]\n"
+                "                [--no-warm-start-kmeans] [--accelerate-seed n]\n"
                 "                [--timing] [--warmup n] [--repeats n] [--threads n]\n"
                 "                [--device auto|cpu|cuda|vulkan|metal] [--f32-accuracy] "
                 "[--no-f32-accuracy]\n"
                 "                [--cuda-tf32] [--vk-coopmat2]\n"
                 "                [--bin-list list.txt] [--serve] [--dump-dir d] "
                 "[--dot graph]\n"
-                "                [--memory-efficient] [--chunk-tokens n] "
+                "                [--chunk-tokens n] "
                 "[--host-offload-above-patches n]\n"
-                "                [--retained-outputs dense|camera|none]\n"
+                "                [--retained-outputs auto|dense|camera|none]\n"
                 "                [--sequence-parallel n] [--num-gpus n]\n");
             return 0;
         } else {
@@ -572,6 +643,49 @@ int main(int argc, char** argv) {
                 "[...|dir/]) [...]\n");
         return 1;
     }
+    bool schedule_seq_parallel =
+        num_gpus > 1 || ropts.sequence_parallel > 1 || sp_worker_rank >= 0;
+    // Upstream ParallelLoopMapper / LoopMapper.loop(sequence_parallel=True)
+    // rejects a disabled memory schedule before touching the checkpoint.
+    if (schedule_seq_parallel && sched.memory_efficient == "off") {
+        log_error("sequence-parallel requires memory_efficient to be "
+                  "enabled (got --memory-efficient off)");
+        return 1;
+    }
+    // Resolve the unified presets once the backend name is known: resolution
+    // depends on GPU vs CPU and on whether sequence parallelism is active.
+    auto apply_schedule = [&](const std::string& backend_name) -> bool {
+        ResolvedSchedule rs;
+        std::string err;
+        if (!resolve_schedule(sched, backend_name_is_gpu(backend_name),
+                              schedule_seq_parallel, rs, &err)) {
+            log_error("%s", err.c_str());
+            return false;
+        }
+        ropts.memory_efficient = rs.memory_efficient;
+        ropts.accelerated = rs.accelerated;
+        ropts.accelerate_preset = rs.accelerate_preset;
+        ropts.sparse_budget = (float)rs.sparse_budget;
+        ropts.dense_token_threshold = rs.dense_token_threshold;
+        ropts.min_sampled_keys = rs.min_sampled_keys;
+        ropts.warm_start_kmeans = rs.warm_start_kmeans;
+        ropts.accelerate_seed = rs.accelerate_seed;
+        ropts.memory_preset = rs.memory_preset;
+        ropts.chunk_tokens = rs.chunk_tokens;
+        ropts.host_offload_above_patches = rs.host_offload_above_patches;
+        ropts.quantize_weights = rs.quantize_weights;
+        ropts.retained_outputs = rs.retained_outputs;
+        log_info("schedule: accelerate=%s (%s) memory=%s (chunk=%d, "
+                 "offload>%d) quantize=%s retained=%s",
+                 rs.accelerate_preset.c_str(),
+                 rs.accelerated ? "on" : "off", rs.memory_preset.c_str(),
+                 rs.chunk_tokens, rs.host_offload_above_patches,
+                 rs.quantize_weights ? "w8a16" : "off",
+                 rs.retained_outputs < 0 ? "auto" :
+                 rs.retained_outputs == 0 ? "dense" :
+                 rs.retained_outputs == 1 ? "camera" : "none");
+        return true;
+    };
     // ---- multi-process sequence-parallel worker entry ----
     if (sp_worker_rank >= 0) {
 #ifdef __linux__
@@ -618,6 +732,10 @@ int main(int argc, char** argv) {
         Backend be = init_backend(bopts);
         log_info("sequence-parallel rank %d/%d backend: %s", sp_worker_rank,
                  sp_world, be.name.c_str());
+        if (!apply_schedule(be.name)) {
+            comm->worker_send_status(0);
+            return 1;
+        }
         auto model = load_gguf(model_path);
         if (!model) {
             comm->worker_send_status(0);
@@ -721,6 +839,7 @@ int main(int argc, char** argv) {
     ropts.backend_opts = bopts;
     Backend be = init_backend(bopts);
     log_info("backend: %s", be.name.c_str());
+    if (!apply_schedule(be.name)) return 1;
 
     auto model = load_gguf(model_path);
     if (!model) return 1;
@@ -906,6 +1025,7 @@ int main(int argc, char** argv) {
                 if (!rt.run(frames.data.data(), tmp)) return 1;
             }
             double best = 1e30;
+            std::vector<double> iter_total;
             for (int i = 0; i < repeats; i++) {
                 if (state_run) {
                     LoopMapState fresh;
@@ -915,10 +1035,26 @@ int main(int argc, char** argv) {
                 } else if (!rt.run(frames.data.data(), out)) {
                     return 1;
                 }
+                iter_total.push_back(out.timing_ms["inference_total"]);
                 best = std::min(best, out.timing_ms["inference_total"]);
             }
-            if (repeats > 1)
+            if (repeats > 1) {
                 out.timing_ms["inference_total_best"] = best;
+                // Steady-state summary over the timed iterations. The median
+                // uses the lower middle element for an even count, matching
+                // the fleet harness's vggt-cli med() definition.
+                std::vector<double> sorted = iter_total;
+                std::sort(sorted.begin(), sorted.end());
+                const size_t n = sorted.size();
+                const size_t p95 = std::min(
+                    (size_t)(0.95 * (double)(n - 1) + 0.5), n - 1);
+                double sum = 0.0;
+                for (double v : sorted) sum += v;
+                out.timing_ms["inference_total_p50"] = sorted[(n - 1) / 2];
+                out.timing_ms["inference_total_p95"] = sorted[p95];
+                out.timing_ms["inference_total_mean"] = sum / (double)n;
+                out.iterations_ms = iter_total;
+            }
         }
         out.timing_ms["load_gguf"] = t1 - t0;
         out.timing_ms["load_frames"] = resuming ? 0.0 : t2 - t1;

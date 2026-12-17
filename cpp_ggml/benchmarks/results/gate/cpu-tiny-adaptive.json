@@ -33,43 +33,43 @@
     },
     {
       "metric": "signals",
-      "max_rel": "9.936e-08",
-      "detail": "mean 3.312e-08",
+      "max_rel": "9.961e-08",
+      "detail": "mean 6.407e-08",
       "tol": "<=1.0e-04",
       "ok": true
     },
     {
       "metric": "pass4.pose_enc",
-      "max_rel": "2.395e-06",
-      "detail": "mean 6.217e-07",
+      "max_rel": "2.004e-06",
+      "detail": "mean 3.774e-07",
       "tol": "<=1.0e-04",
       "ok": true
     },
     {
       "metric": "pass4.c2w",
-      "max_rel": "2.307e-06",
-      "detail": "mean 4.125e-07",
+      "max_rel": "2.980e-06",
+      "detail": "mean 5.170e-07",
       "tol": "<=1.0e-03",
       "ok": true
     },
     {
       "metric": "pass4.intrinsics",
-      "max_rel": "6.750e-08",
-      "detail": "mean 3.750e-09",
+      "max_rel": "2.006e-07",
+      "detail": "mean 1.115e-08",
       "tol": "<=1.0e-04",
       "ok": true
     },
     {
       "metric": "pass4.depth",
-      "max_rel": "2.489e-07",
-      "detail": "mean 4.223e-08",
+      "max_rel": "2.379e-07",
+      "detail": "mean 4.240e-08",
       "tol": "<=1.0e-04",
       "ok": true
     },
     {
       "metric": "pass4.points",
-      "max_rel": "4.521e-06",
-      "detail": "mean 2.105e-07",
+      "max_rel": "2.880e-06",
+      "detail": "mean 1.791e-07",
       "tol": "<=1.0e-03",
       "ok": true
     }

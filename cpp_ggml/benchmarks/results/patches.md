@@ -9,13 +9,14 @@ returns to pristine HEAD.
 
 Only the top level of `third_party/ggml-patches/` is applied — both
 `apply_ggml_patches.sh` and `verify_ggml_patch_stack.sh` glob `*.patch`. The
-three rollups carry all 13 levers; the former per-lever files were folded into
+three rollups carry all 13 performance levers plus the `w8a16-exact` routing;
+the former per-lever files were folded into
 them and removed:
 
 | file | contains | generated as |
 |---|---|---|
-| `loopmap-ggml-cuda.patch` | levers 0001, 0002, 0003, 0004, 0005, 0009, `fa-f32acc` | one `git diff HEAD -- src/ggml-cuda/` against pristine `4b32604` |
-| `loopmap-ggml-vulkan.patch` | levers 0006, 0010, 0011, 0012 | one `git diff HEAD -- src/ggml-vulkan/` against pristine `4b32604` |
+| `loopmap-ggml-cuda.patch` | levers 0001, 0002, 0003, 0004, 0005, 0009, `fa-f32acc`, `w8a16-exact`, kernel fusion/raw-F16/warp-QKV/GELU-vec2 + warp-chunked softmax | one `git diff HEAD -- include/ggml-cuda.h src/ggml-cuda/` against pristine `4b32604` |
+| `loopmap-ggml-vulkan.patch` | levers 0006, 0010, 0011, 0012, W8A16 F32-scale dequant shader (`dequant_q8_0_scale.comp`) | one `git diff HEAD -- src/ggml-vulkan/` against pristine `4b32604` |
 | `loopmap-ggml-cpu.patch` | levers 0007, 0008 | one `git diff HEAD -- src/ggml-cpu/` against pristine `4b32604` |
 | `loopmap-ggml-alloc.patch` | non-lever helper: `ggml_gallocr_get_chunk_sizes` / `ggml_gallocr_reserve_chunks` in `include/ggml-alloc.h` + `src/ggml-alloc.c` | one `git diff HEAD -- include/ggml-alloc.h src/ggml-alloc.c` against pristine `4b32604` |
 
@@ -55,7 +56,7 @@ default; A/B by reverting the hunk).
 **What `scripts/bench_patches.py` covers and what it does not.** Its `LEVERS`
 list and `patches_ab.json` contain only the 7 levers measurable on the S=2
 plain-schedule gate frames: `0002`–`0008` (the historical `patches_ab.json` rows
-above are that set). The other six of the 13 levers are not in that script:
+above are that set). The other six of the 13 performance levers are not in that script:
 `0001` is a cuBLAS-math-mode knob (two processes, recorded in `STATUS.md`),
 `0009` has no runtime knob, `0010`–`0012` are Vulkan shape/launch levers
 measured in their own sections above, and `fa-f32acc` requires the
@@ -80,6 +81,8 @@ is measured same-binary by `scripts/bench_fa_f32acc_ab.py`
 | 0011 | `vulkan-shaders/norm.comp`, `vulkan-shaders-gen.cpp`, `ggml-vulkan-types.h`, `ggml-vulkan.cpp` | fuse `NORM -> MUL -> ADD` into one dispatch (the Vulkan twin of ggml-cuda's `fusion.cu` pattern), plus `precise` on the row reduction | `GGML_VK_DISABLE_FUSION` | new for LoopMap |
 | 0012 | `ggml-vulkan/ggml-vulkan.cpp` | split-K **factor** for the 88-tile hole: 2x -> 4x (1.375 waves -> 2.75 waves) | `LOOPMAP_VK_SPLIT_K` (=2 restores 0011's default), `LOOPMAP_NO_VK_SPLIT_K` (=1) | new for LoopMap |
 | `fa-f32acc` | `ggml-cuda/fattn-mma-f16.cuh`, `fattn.cu`, the ncols1_16/32/64-ncols2_1 instances | **F32 VKQ accumulator** variant of the F16 flash-attn MMA kernel, selected by `GGML_PREC_F32` on the dst (64×64, GQA=1, Q->ne[1] > 1, no mask/sinks/kv_rows/bias, max_bias=0, logit_softcap=0, cc >= Ampere); query-length dispatch picks ncols1 16/32/64 (the ncols=8 tile is not instantiated for F32 because the selector requires ncols >= 16; `Q=1` decode stays on VEC); F32 shared-memory combine gated on `use_f32acc` (the default AMD HIP float `T_C_VKQ` keeps the upstream half combine layout and allocation); unsupported F32 requests emit one warning and fall back to the default kernel; the default Turing/Ampere/Ada tile accumulates P·V and the online-softmax rescale in FP16 and drifts on long key axes | `LOOPMAP_NO_CUDA_ME_FA_F32ACC` | new for LoopMap |
+| `w8a16-exact` | `ggml-cuda/ggml-cuda.cu` (`ggml_cuda_mul_mat` + `loopmap_dequant_q8_0_f32scale*` + dst-F16 cublas path), `ggml-cuda/fusion.cu` (chain P1/P2/P3, FC1 bias+GELU vec2, QKV norm+rope+bias+V, warp64 QKV, f16_kv K/V, raw-F16 cast absorption), `ggml-cuda/softmax.cu` (warp-chunked bit-exact softmax), `include/ggml-cuda.h` (`ggml_backend_cuda_f16_prefers_f32_output`); Vulkan `dequant_q8_0_scale.comp`/`ggml-vulkan.cpp` | route resident Q8_0 W8A16 weights to `ggml_cuda_mul_mat_cublas` before MMVQ/MMQ and consume the F32 per-row scale side tensor (`fp16(q*scale)`), making resident vs old staging **bit-exact**; include Q8_0 in the FP16-accumulate skip marker; F16 K/V + raw-F16 GEMM outputs are consumed by the fused kernels with bit-exact controls; warp64 QKV/GELU-vec2/warp softmax are bit-exact speed levers. Runtime `LOOPMAP_CUDA_FORCE_CUBLAS` / `LOOPMAP_W8A16_MMQ=1` / configure `LOOPMAP_W8A16_CUBLAS=ON`; speed OFF arms `LOOPMAP_NO_CUDA_F16_LINEAR`, `LOOPMAP_NO_CUDA_F16_RAW`, `LOOPMAP_QKV_WARP_OFF`, `LOOPMAP_NO_GELU_VEC2`, `LOOPMAP_NO_SM_FUSE`, `LOOPMAP_NO_FAST_SOFTMAX` | new for LoopMap |
+| W8A16 tolerance + evidence | `scripts/cmp_gate_loopmap.py` (`TOL["w8a16"]` ~2x fresh floors + `TOL_NORM` rms/abs), `scripts/bench_w8a16.py` (zero-tolerance resident/oldstage gate), `scripts/e2e_schedule_gate.sh` | `w8a16` floor/root-cause survey: `benchmarks/results/w8a16_tolerance.md`; final hashes/gates: `gate/`, `gate_fast/`, `gate_schedule/`; same-protocol speed `bench_latency_cuda_f16_upstream.json` 182.4 vs 188.6 ms (1.034x); accuracy `accuracy_cuda_f16_upstream_11pass.json`; vectorized Vulkan exact dequant shader (fixed-11 resident 451.9 -> 321.6 ms, bit-exact) | 2026-12-17 |
 
 ## Same-binary A/B (S=2 @ 336×512, real f16 checkpoint, min-of-5, 2 warmup)
 

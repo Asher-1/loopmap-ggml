@@ -1,0 +1,1724 @@
+{
+  "protocol": {
+    "shape": "512x512 for patch-16 (vggt-omega/pi4/dust3r/LoopMap); 518x518 for patch-14 (pi3x/mapanything/pi3/vggt-1b)",
+    "S": 2,
+    "gpu_warmup": 3,
+    "gpu_repeats": 10,
+    "cpu_warmup": 1,
+    "cpu_repeats": 3,
+    "statistic": "steady-state inference P50 (lower median; load and graph build excluded, one process per arm)",
+    "frames": {
+      "512": {
+        "path": "/tmp/frames512.bin",
+        "sha256": "62d0d0c433a9b0522ad4567d6be69957cef3505952316aa42db9c076a1745106"
+      },
+      "518": {
+        "path": "/tmp/frames518_from512.bin",
+        "sha256": "17d517bdaa040993cf15b65dd9c367f55a942bb5eb34c8d56493781eb4b20487",
+        "note": "derived from the same two frames as 512 by bilinear resize to 518x518; the old /tmp/frames518.bin had identical duplicated views and is not used"
+      }
+    },
+    "cpp_profiles": {
+      "loopmap": "fast (--no-f32-accuracy), accelerate off, memory-efficient off, no-quantize-weights",
+      "reference": "vggt-cli default (the fleet latency profile)"
+    },
+    "torch_policy": "common fp32 CUDA baseline: no autocast (model-internal autocast islands disabled too), TF32 off, same frames; LoopMap official bf16 autocast + TF32 is recorded separately; dust3r is timed as one pair forward matching one CLI call"
+  },
+  "session": {
+    "started": "2026-12-17 20:32:28",
+    "gpu_start": {
+      "gpu": "NVIDIA GeForce RTX 4090",
+      "utilization_pct": 21.0,
+      "memory_used_mib": 1821.0,
+      "memory_total_mib": 24564.0,
+      "sm_clock_mhz": 2565.0
+    },
+    "finished": "2026-12-17 20:57:09",
+    "gpu_end": {
+      "gpu": "NVIDIA GeForce RTX 4090",
+      "utilization_pct": 28.0,
+      "memory_used_mib": 7800.0,
+      "memory_total_mib": 24564.0,
+      "sm_clock_mhz": 1725.0
+    },
+    "torch_sessions": {
+      "vggt-omega:fp32": "2026-12-17 21:09:13",
+      "pi4:fp32": "2026-12-17 21:09:25",
+      "pi3x:fp32": "2026-12-17 21:09:43",
+      "mapanything:fp32": "2026-12-17 21:10:09",
+      "pi3:fp32": "2026-12-17 21:10:25",
+      "vggt-1b:fp32": "2026-12-17 21:10:47",
+      "dust3r:fp32": "2026-12-17 21:10:56",
+      "loopmap:fp32": "2026-12-17 21:11:22",
+      "loopmap:official": "2026-12-17 21:00:36"
+    },
+    "steps_verified": "2026-12-17 23:19:23"
+  },
+  "clis": {
+    "vggt-omega:CUDA:f16": {
+      "path": "/home/asher/develop/code/dl/MultiViewRecon/build-cuda/bin/vggt-cli",
+      "sha256": "d58c1ed389fd57fe6dd1a0b0be83486939a74c110b88519685a002356b568b7a"
+    },
+    "vggt-omega:Vulkan:f16": {
+      "path": "/home/asher/develop/code/dl/MultiViewRecon/build-vulkan/bin/vggt-cli",
+      "sha256": "31a0393b823cd7979f73d7283ac226b3aa98308e41f5d7947002405ae4239bd4"
+    },
+    "vggt-omega:CPU:f16": {
+      "path": "/home/asher/develop/code/dl/MultiViewRecon/build-cpu/bin/vggt-cli",
+      "sha256": "4de27c9ad2d391ce6f5d0e92946c1dab4ce5448479bd8473a947b4cf0630a445"
+    },
+    "vggt-omega:CUDA:K": {
+      "path": "/home/asher/develop/code/dl/MultiViewRecon/build-cuda/bin/vggt-cli",
+      "sha256": "d58c1ed389fd57fe6dd1a0b0be83486939a74c110b88519685a002356b568b7a"
+    },
+    "vggt-omega:Vulkan:K": {
+      "path": "/home/asher/develop/code/dl/MultiViewRecon/build-vulkan/bin/vggt-cli",
+      "sha256": "31a0393b823cd7979f73d7283ac226b3aa98308e41f5d7947002405ae4239bd4"
+    },
+    "vggt-omega:CPU:q8_0": {
+      "path": "/home/asher/develop/code/dl/MultiViewRecon/build-cpu/bin/vggt-cli",
+      "sha256": "4de27c9ad2d391ce6f5d0e92946c1dab4ce5448479bd8473a947b4cf0630a445"
+    },
+    "pi4:CUDA:f16": {
+      "path": "/home/asher/develop/code/dl/MultiViewRecon/build-cuda/bin/vggt-cli",
+      "sha256": "d58c1ed389fd57fe6dd1a0b0be83486939a74c110b88519685a002356b568b7a"
+    },
+    "pi4:Vulkan:f16": {
+      "path": "/home/asher/develop/code/dl/MultiViewRecon/build-vulkan/bin/vggt-cli",
+      "sha256": "31a0393b823cd7979f73d7283ac226b3aa98308e41f5d7947002405ae4239bd4"
+    },
+    "pi4:CPU:f16": {
+      "path": "/home/asher/develop/code/dl/MultiViewRecon/build-cpu/bin/vggt-cli",
+      "sha256": "4de27c9ad2d391ce6f5d0e92946c1dab4ce5448479bd8473a947b4cf0630a445"
+    },
+    "pi4:CUDA:K": {
+      "path": "/home/asher/develop/code/dl/MultiViewRecon/build-cuda/bin/vggt-cli",
+      "sha256": "d58c1ed389fd57fe6dd1a0b0be83486939a74c110b88519685a002356b568b7a"
+    },
+    "pi4:Vulkan:K": {
+      "path": "/home/asher/develop/code/dl/MultiViewRecon/build-vulkan/bin/vggt-cli",
+      "sha256": "31a0393b823cd7979f73d7283ac226b3aa98308e41f5d7947002405ae4239bd4"
+    },
+    "pi4:CPU:K": {
+      "path": "/home/asher/develop/code/dl/MultiViewRecon/build-cpu/bin/vggt-cli",
+      "sha256": "4de27c9ad2d391ce6f5d0e92946c1dab4ce5448479bd8473a947b4cf0630a445"
+    },
+    "pi4:CPU:q8_0": {
+      "path": "/home/asher/develop/code/dl/MultiViewRecon/build-cpu/bin/vggt-cli",
+      "sha256": "4de27c9ad2d391ce6f5d0e92946c1dab4ce5448479bd8473a947b4cf0630a445"
+    },
+    "pi3x:CUDA:f16": {
+      "path": "/home/asher/develop/code/dl/MultiViewRecon/build-cuda/bin/vggt-cli",
+      "sha256": "d58c1ed389fd57fe6dd1a0b0be83486939a74c110b88519685a002356b568b7a"
+    },
+    "pi3x:Vulkan:f16": {
+      "path": "/home/asher/develop/code/dl/MultiViewRecon/build-vulkan/bin/vggt-cli",
+      "sha256": "31a0393b823cd7979f73d7283ac226b3aa98308e41f5d7947002405ae4239bd4"
+    },
+    "pi3x:CPU:f16": {
+      "path": "/home/asher/develop/code/dl/MultiViewRecon/build-cpu/bin/vggt-cli",
+      "sha256": "4de27c9ad2d391ce6f5d0e92946c1dab4ce5448479bd8473a947b4cf0630a445"
+    },
+    "pi3x:CUDA:K": {
+      "path": "/home/asher/develop/code/dl/MultiViewRecon/build-cuda/bin/vggt-cli",
+      "sha256": "d58c1ed389fd57fe6dd1a0b0be83486939a74c110b88519685a002356b568b7a"
+    },
+    "pi3x:Vulkan:K": {
+      "path": "/home/asher/develop/code/dl/MultiViewRecon/build-vulkan/bin/vggt-cli",
+      "sha256": "31a0393b823cd7979f73d7283ac226b3aa98308e41f5d7947002405ae4239bd4"
+    },
+    "pi3x:CPU:q8_0": {
+      "path": "/home/asher/develop/code/dl/MultiViewRecon/build-cpu/bin/vggt-cli",
+      "sha256": "4de27c9ad2d391ce6f5d0e92946c1dab4ce5448479bd8473a947b4cf0630a445"
+    },
+    "mapanything:CUDA:f16": {
+      "path": "/home/asher/develop/code/dl/MultiViewRecon/build-cuda/bin/vggt-cli",
+      "sha256": "d58c1ed389fd57fe6dd1a0b0be83486939a74c110b88519685a002356b568b7a"
+    },
+    "mapanything:Vulkan:f16": {
+      "path": "/home/asher/develop/code/dl/MultiViewRecon/build-vulkan/bin/vggt-cli",
+      "sha256": "31a0393b823cd7979f73d7283ac226b3aa98308e41f5d7947002405ae4239bd4"
+    },
+    "mapanything:CPU:f16": {
+      "path": "/home/asher/develop/code/dl/MultiViewRecon/build-cpu/bin/vggt-cli",
+      "sha256": "4de27c9ad2d391ce6f5d0e92946c1dab4ce5448479bd8473a947b4cf0630a445"
+    },
+    "mapanything:CUDA:K": {
+      "path": "/home/asher/develop/code/dl/MultiViewRecon/build-cuda/bin/vggt-cli",
+      "sha256": "d58c1ed389fd57fe6dd1a0b0be83486939a74c110b88519685a002356b568b7a"
+    },
+    "mapanything:Vulkan:K": {
+      "path": "/home/asher/develop/code/dl/MultiViewRecon/build-vulkan/bin/vggt-cli",
+      "sha256": "31a0393b823cd7979f73d7283ac226b3aa98308e41f5d7947002405ae4239bd4"
+    },
+    "mapanything:CPU:q8_0": {
+      "path": "/home/asher/develop/code/dl/MultiViewRecon/build-cpu/bin/vggt-cli",
+      "sha256": "4de27c9ad2d391ce6f5d0e92946c1dab4ce5448479bd8473a947b4cf0630a445"
+    },
+    "pi3:CUDA:f16": {
+      "path": "/home/asher/develop/code/dl/MultiViewRecon/build-cuda/bin/vggt-cli",
+      "sha256": "d58c1ed389fd57fe6dd1a0b0be83486939a74c110b88519685a002356b568b7a"
+    },
+    "pi3:Vulkan:f16": {
+      "path": "/home/asher/develop/code/dl/MultiViewRecon/build-vulkan/bin/vggt-cli",
+      "sha256": "31a0393b823cd7979f73d7283ac226b3aa98308e41f5d7947002405ae4239bd4"
+    },
+    "pi3:CPU:f16": {
+      "path": "/home/asher/develop/code/dl/MultiViewRecon/build-cpu/bin/vggt-cli",
+      "sha256": "4de27c9ad2d391ce6f5d0e92946c1dab4ce5448479bd8473a947b4cf0630a445"
+    },
+    "pi3:CUDA:K": {
+      "path": "/home/asher/develop/code/dl/MultiViewRecon/build-cuda/bin/vggt-cli",
+      "sha256": "d58c1ed389fd57fe6dd1a0b0be83486939a74c110b88519685a002356b568b7a"
+    },
+    "pi3:Vulkan:K": {
+      "path": "/home/asher/develop/code/dl/MultiViewRecon/build-vulkan/bin/vggt-cli",
+      "sha256": "31a0393b823cd7979f73d7283ac226b3aa98308e41f5d7947002405ae4239bd4"
+    },
+    "pi3:CPU:q8_0": {
+      "path": "/home/asher/develop/code/dl/MultiViewRecon/build-cpu/bin/vggt-cli",
+      "sha256": "4de27c9ad2d391ce6f5d0e92946c1dab4ce5448479bd8473a947b4cf0630a445"
+    },
+    "vggt-1b:CUDA:f16": {
+      "path": "/home/asher/develop/code/dl/MultiViewRecon/build-cuda/bin/vggt-cli",
+      "sha256": "d58c1ed389fd57fe6dd1a0b0be83486939a74c110b88519685a002356b568b7a"
+    },
+    "vggt-1b:Vulkan:f16": {
+      "path": "/home/asher/develop/code/dl/MultiViewRecon/build-vulkan/bin/vggt-cli",
+      "sha256": "31a0393b823cd7979f73d7283ac226b3aa98308e41f5d7947002405ae4239bd4"
+    },
+    "vggt-1b:CPU:f16": {
+      "path": "/home/asher/develop/code/dl/MultiViewRecon/build-cpu/bin/vggt-cli",
+      "sha256": "4de27c9ad2d391ce6f5d0e92946c1dab4ce5448479bd8473a947b4cf0630a445"
+    },
+    "vggt-1b:CUDA:K": {
+      "path": "/home/asher/develop/code/dl/MultiViewRecon/build-cuda/bin/vggt-cli",
+      "sha256": "d58c1ed389fd57fe6dd1a0b0be83486939a74c110b88519685a002356b568b7a"
+    },
+    "vggt-1b:Vulkan:K": {
+      "path": "/home/asher/develop/code/dl/MultiViewRecon/build-vulkan/bin/vggt-cli",
+      "sha256": "31a0393b823cd7979f73d7283ac226b3aa98308e41f5d7947002405ae4239bd4"
+    },
+    "vggt-1b:CPU:K": {
+      "path": "/home/asher/develop/code/dl/MultiViewRecon/build-cpu/bin/vggt-cli",
+      "sha256": "4de27c9ad2d391ce6f5d0e92946c1dab4ce5448479bd8473a947b4cf0630a445"
+    },
+    "vggt-1b:CPU:q8_0": {
+      "path": "/home/asher/develop/code/dl/MultiViewRecon/build-cpu/bin/vggt-cli",
+      "sha256": "4de27c9ad2d391ce6f5d0e92946c1dab4ce5448479bd8473a947b4cf0630a445"
+    },
+    "dust3r:CUDA:f16": {
+      "path": "/home/asher/develop/code/dl/MultiViewRecon/build-cuda/bin/vggt-cli",
+      "sha256": "d58c1ed389fd57fe6dd1a0b0be83486939a74c110b88519685a002356b568b7a"
+    },
+    "dust3r:Vulkan:f16": {
+      "path": "/home/asher/develop/code/dl/MultiViewRecon/build-vulkan/bin/vggt-cli",
+      "sha256": "31a0393b823cd7979f73d7283ac226b3aa98308e41f5d7947002405ae4239bd4"
+    },
+    "dust3r:CPU:f16": {
+      "path": "/home/asher/develop/code/dl/MultiViewRecon/build-cpu/bin/vggt-cli",
+      "sha256": "4de27c9ad2d391ce6f5d0e92946c1dab4ce5448479bd8473a947b4cf0630a445"
+    },
+    "dust3r:CUDA:K": {
+      "path": "/home/asher/develop/code/dl/MultiViewRecon/build-cuda/bin/vggt-cli",
+      "sha256": "d58c1ed389fd57fe6dd1a0b0be83486939a74c110b88519685a002356b568b7a"
+    },
+    "dust3r:Vulkan:K": {
+      "path": "/home/asher/develop/code/dl/MultiViewRecon/build-vulkan/bin/vggt-cli",
+      "sha256": "31a0393b823cd7979f73d7283ac226b3aa98308e41f5d7947002405ae4239bd4"
+    },
+    "dust3r:CPU:q8_0": {
+      "path": "/home/asher/develop/code/dl/MultiViewRecon/build-cpu/bin/vggt-cli",
+      "sha256": "4de27c9ad2d391ce6f5d0e92946c1dab4ce5448479bd8473a947b4cf0630a445"
+    },
+    "loopmap:CUDA:f16": {
+      "path": "/home/asher/develop/code/dl/loopmap-ggml/cpp_ggml/build-cuda/bin/loopmap-cli",
+      "sha256": "ce6dacd47afbba1edb917c502a97270d3e7b072b0c39f27a09fe4d268ae1fa68"
+    },
+    "loopmap:Vulkan:f16": {
+      "path": "/home/asher/develop/code/dl/loopmap-ggml/cpp_ggml/build-vulkan/bin/loopmap-cli",
+      "sha256": "e6dc3d0c56b4c083aca976f4694cfd1fc5e964b46ab5046a91aac8fde2c3fc3a"
+    },
+    "loopmap:CPU:f16": {
+      "path": "/home/asher/develop/code/dl/loopmap-ggml/cpp_ggml/build-cpu/bin/loopmap-cli",
+      "sha256": "983a7895ca3526c52415137b0633c17c595a0ca8b90ed4180ca5772deaedc1b9"
+    },
+    "loopmap:CUDA:K": {
+      "path": "/home/asher/develop/code/dl/loopmap-ggml/cpp_ggml/build-cuda/bin/loopmap-cli",
+      "sha256": "ce6dacd47afbba1edb917c502a97270d3e7b072b0c39f27a09fe4d268ae1fa68"
+    },
+    "loopmap:Vulkan:K": {
+      "path": "/home/asher/develop/code/dl/loopmap-ggml/cpp_ggml/build-vulkan/bin/loopmap-cli",
+      "sha256": "e6dc3d0c56b4c083aca976f4694cfd1fc5e964b46ab5046a91aac8fde2c3fc3a"
+    },
+    "loopmap:CPU:K": {
+      "path": "/home/asher/develop/code/dl/loopmap-ggml/cpp_ggml/build-cpu/bin/loopmap-cli",
+      "sha256": "983a7895ca3526c52415137b0633c17c595a0ca8b90ed4180ca5772deaedc1b9"
+    },
+    "loopmap:CPU:q8_0": {
+      "path": "/home/asher/develop/code/dl/loopmap-ggml/cpp_ggml/build-cpu/bin/loopmap-cli",
+      "sha256": "983a7895ca3526c52415137b0633c17c595a0ca8b90ed4180ca5772deaedc1b9"
+    }
+  },
+  "ggufs": {
+    "vggt-omega:f16": {
+      "path": "/home/asher/develop/code/dl/MultiViewRecon/models/gguf/vggt-omega-1b-512-f16.gguf",
+      "sha256": "e6b074a823e59bf2902982ec9ad643580e66320be247f85dcfb7cd13e1fe9ea8"
+    },
+    "vggt-omega:K": {
+      "path": "/home/asher/develop/code/dl/MultiViewRecon/models/gguf/vggt-omega-1b-512-q6_K.gguf",
+      "sha256": "b405ff4f0ed5c2852e73811c7a8641dbe52ade7ef96577733a28c79867517306"
+    },
+    "vggt-omega:q8_0": {
+      "path": "/home/asher/develop/code/dl/MultiViewRecon/models/gguf/vggt-omega-1b-512-q8_0.gguf",
+      "sha256": "ba2080acca9ddc28f96fe2ba58c08116c34696672d23f4cdab74dc4623f5fc80"
+    },
+    "pi4:f16": {
+      "path": "/home/asher/develop/code/dl/MultiViewRecon/models/gguf/pi4-f16.gguf",
+      "sha256": "e7ad048a5a467a65536ee83edaca61bed22b0c84415245cd6470afc71cc4d1cd"
+    },
+    "pi4:K": {
+      "path": "/home/asher/develop/code/dl/MultiViewRecon/models/gguf/pi4-q8_0.gguf",
+      "sha256": "a8d29b7df529d677632da1e8fa8c8b60f15481730167cba8b530eba21db0b0c8"
+    },
+    "pi4:q8_0": {
+      "path": "/home/asher/develop/code/dl/MultiViewRecon/models/gguf/pi4-q8_0.gguf",
+      "sha256": "a8d29b7df529d677632da1e8fa8c8b60f15481730167cba8b530eba21db0b0c8"
+    },
+    "pi3x:f16": {
+      "path": "/home/asher/develop/code/dl/MultiViewRecon/models/gguf/pi3x-f16.gguf",
+      "sha256": "fb8522b96b3437cff6dda027ac6ccb7c8e47744c442aab1aba6ea6dbd061b679"
+    },
+    "pi3x:K": {
+      "path": "/home/asher/develop/code/dl/MultiViewRecon/models/gguf/pi3x-q6_K.gguf",
+      "sha256": "aedeff5abcd4f0016f4412960b22a4ab713ef1ac9eda6aba83df555c9a51ded3"
+    },
+    "pi3x:q8_0": {
+      "path": "/home/asher/develop/code/dl/MultiViewRecon/models/gguf/pi3x-q8_0.gguf",
+      "sha256": "cb9d45586f05400a91a494da7bc19e54ad449deb8777b6ced3d7c3a036ef47e4"
+    },
+    "mapanything:f16": {
+      "path": "/home/asher/develop/code/dl/MultiViewRecon/models/gguf/mapanything-f16.gguf",
+      "sha256": "06e101638f7d5ce2b545eb669b6b06535c6685de6326c894c4df64dfe3b673fe"
+    },
+    "mapanything:K": {
+      "path": "/home/asher/develop/code/dl/MultiViewRecon/models/gguf/mapanything-q5_K.gguf",
+      "sha256": "3f2f0dc599cf9523bd8f24d2fb6f95e16fcbc5930abca121874dd78e4fc5bcc4"
+    },
+    "mapanything:q8_0": {
+      "path": "/home/asher/develop/code/dl/MultiViewRecon/models/gguf/mapanything-q8_0.gguf",
+      "sha256": "ce3c4223d8d7a08e2d7231f0aede0ea8cd463ac4c64e8843807fff9e6f7b0960"
+    },
+    "pi3:f16": {
+      "path": "/home/asher/develop/code/dl/MultiViewRecon/models/gguf/pi3-f16.gguf",
+      "sha256": "19cc0a140a1c3cde4bc514c2af9994fbcd6b87d403fd784255b6bc285c31e1e6"
+    },
+    "pi3:K": {
+      "path": "/home/asher/develop/code/dl/MultiViewRecon/models/gguf/pi3-q5_K.gguf",
+      "sha256": "0db1edbfe3419a1d84fd2e50f231121c5e36e9f59eeffc9f4e57a0f5ce11c5af"
+    },
+    "pi3:q8_0": {
+      "path": "/home/asher/develop/code/dl/MultiViewRecon/models/gguf/pi3-q8_0.gguf",
+      "sha256": "c0dd0b8a5462e293a7b20830d49944ecc935ba7c70736f0fac0064b8aeaef658"
+    },
+    "vggt-1b:f16": {
+      "path": "/home/asher/develop/code/dl/MultiViewRecon/models/gguf/vggt-1b-f16.gguf",
+      "sha256": "4a632e882ced6e73a0942cd4682b0ed74cb270e91942ed59889419518115ff38"
+    },
+    "vggt-1b:K": {
+      "path": "/home/asher/develop/code/dl/MultiViewRecon/models/gguf/vggt-1b-q8_0.gguf",
+      "sha256": "cf8584af2dc2020f7eb19617a869b37376f18e2f695e3aca7bef0dbfd35dc70d"
+    },
+    "vggt-1b:q8_0": {
+      "path": "/home/asher/develop/code/dl/MultiViewRecon/models/gguf/vggt-1b-q8_0.gguf",
+      "sha256": "cf8584af2dc2020f7eb19617a869b37376f18e2f695e3aca7bef0dbfd35dc70d"
+    },
+    "dust3r:f16": {
+      "path": "/home/asher/develop/code/dl/MultiViewRecon/models/gguf/dust3r-f16.gguf",
+      "sha256": "60cacaf6fe576fd375f90b9176bce6a02dc973c0439985f1ed9ad0519f462de6"
+    },
+    "dust3r:K": {
+      "path": "/home/asher/develop/code/dl/MultiViewRecon/models/gguf/dust3r-q6_K.gguf",
+      "sha256": "18b9f7e7204f10f8a8c94e3a7266e49942140e95096635f0d519b29edd2de75e"
+    },
+    "dust3r:q8_0": {
+      "path": "/home/asher/develop/code/dl/MultiViewRecon/models/gguf/dust3r-q8_0.gguf",
+      "sha256": "2dcc310f1a072bdda979e2da53b0672fe8d7d91944e9fd4a8e59ca1b2fe35a1c"
+    },
+    "loopmap:f16": {
+      "path": "/home/asher/develop/code/dl/loopmap-ggml/cpp_ggml/models/gguf/loopmap-f16.gguf",
+      "sha256": "952a30a1f5ad288e00292707ffc5d018c8f18eb37539b7ecb89ba9b5f5aab3d7"
+    },
+    "loopmap:K": {
+      "path": "/home/asher/develop/code/dl/loopmap-ggml/cpp_ggml/models/gguf/loopmap-q8_0.gguf",
+      "sha256": "73b2ad7ffa5978e7a883e54b44b6be96d27f3b1aeeaa2274317df596a7cbd8d0"
+    },
+    "loopmap:q8_0": {
+      "path": "/home/asher/develop/code/dl/loopmap-ggml/cpp_ggml/models/gguf/loopmap-q8_0.gguf",
+      "sha256": "73b2ad7ffa5978e7a883e54b44b6be96d27f3b1aeeaa2274317df596a7cbd8d0"
+    }
+  },
+  "models": {
+    "vggt-omega": {
+      "res": "512x512",
+      "cpp": {
+        "CUDA": {
+          "f16": {
+            "p50_ms": 158.69,
+            "fleet_median_ms": 158.69,
+            "samples_ms": [
+              154.91,
+              155.5,
+              159.34,
+              159.76,
+              161.49,
+              158.67,
+              161.11,
+              158.69,
+              158.04,
+              159.71
+            ],
+            "min_ms": 154.91,
+            "mean_ms": 158.722,
+            "backend": "CUDA0",
+            "warmup": 3,
+            "repeats": 10,
+            "sm_clock_before_mhz": 2565.0,
+            "sm_clock_after_mhz": 2385.0
+          },
+          "q6_K": {
+            "p50_ms": 82.56,
+            "fleet_median_ms": 82.56,
+            "samples_ms": [
+              81.73,
+              85.31,
+              82.56,
+              84.72,
+              83.52,
+              83.4,
+              81.17,
+              82.73,
+              80.68,
+              80.85
+            ],
+            "min_ms": 80.68,
+            "mean_ms": 82.66700000000002,
+            "backend": "CUDA0",
+            "warmup": 3,
+            "repeats": 10,
+            "sm_clock_before_mhz": 2565.0,
+            "sm_clock_after_mhz": 2715.0
+          }
+        },
+        "Vulkan": {
+          "f16": {
+            "p50_ms": 104.56,
+            "fleet_median_ms": 104.56,
+            "samples_ms": [
+              104.93,
+              104.43,
+              105.0,
+              104.03,
+              104.43,
+              104.42,
+              104.65,
+              104.75,
+              104.61,
+              104.56
+            ],
+            "min_ms": 104.03,
+            "mean_ms": 104.58099999999999,
+            "backend": "Vulkan0",
+            "warmup": 3,
+            "repeats": 10,
+            "sm_clock_before_mhz": 2730.0,
+            "sm_clock_after_mhz": 2730.0
+          },
+          "q6_K": {
+            "p50_ms": 100.13,
+            "fleet_median_ms": 100.13,
+            "samples_ms": [
+              100.87,
+              99.87,
+              100.28,
+              99.53,
+              100.21,
+              99.75,
+              100.16,
+              100.13,
+              100.17,
+              99.68
+            ],
+            "min_ms": 99.53,
+            "mean_ms": 100.06499999999998,
+            "backend": "Vulkan0",
+            "warmup": 3,
+            "repeats": 10,
+            "sm_clock_before_mhz": 2715.0,
+            "sm_clock_after_mhz": 2715.0
+          }
+        },
+        "CPU": {
+          "f16": {
+            "p50_ms": 5349.83,
+            "fleet_median_ms": 5349.83,
+            "samples_ms": [
+              6020.06,
+              5066.38,
+              5349.83
+            ],
+            "min_ms": 5066.38,
+            "mean_ms": 5478.756666666667,
+            "backend": "CPU",
+            "warmup": 1,
+            "repeats": 3
+          },
+          "q8_0": {
+            "p50_ms": 6785.04,
+            "fleet_median_ms": 6785.04,
+            "samples_ms": [
+              7006.52,
+              6785.04,
+              6700.82
+            ],
+            "min_ms": 6700.82,
+            "mean_ms": 6830.793333333334,
+            "backend": "CPU",
+            "warmup": 1,
+            "repeats": 3
+          }
+        }
+      },
+      "torch": {
+        "fp32": {
+          "model": "vggt-omega",
+          "policy": "fp32",
+          "res": "512x512",
+          "frames": {
+            "path": "/tmp/frames512.bin",
+            "sha256": "62d0d0c433a9b0522ad4567d6be69957cef3505952316aa42db9c076a1745106"
+          },
+          "p50_ms": 184.60470581054688,
+          "samples_ms": [
+            180.37759399414062,
+            185.7022705078125,
+            180.9866943359375,
+            183.8984375,
+            185.93997192382812,
+            182.26278686523438,
+            184.60470581054688,
+            192.15855407714844,
+            186.69088745117188,
+            193.63839721679688
+          ],
+          "mean_ms": 185.62602996826172,
+          "session": "2026-12-17 21:09:13",
+          "gpu": {
+            "gpu": "NVIDIA GeForce RTX 4090",
+            "utilization_pct": 100.0,
+            "memory_used_mib": 17447.0,
+            "memory_total_mib": 24564.0,
+            "sm_clock_mhz": 2625.0
+          }
+        }
+      }
+    },
+    "pi4": {
+      "res": "512x512",
+      "cpp": {
+        "CUDA": {
+          "f16": {
+            "p50_ms": 161.51,
+            "fleet_median_ms": 161.51,
+            "samples_ms": [
+              161.93,
+              165.17,
+              163.6,
+              166.59,
+              157.15,
+              158.8,
+              153.27,
+              158.22,
+              161.51,
+              163.76
+            ],
+            "min_ms": 153.27,
+            "mean_ms": 161.0,
+            "backend": "CUDA0",
+            "warmup": 3,
+            "repeats": 10,
+            "sm_clock_before_mhz": 2745.0,
+            "sm_clock_after_mhz": 2730.0
+          },
+          "q8_0": {
+            "p50_ms": 161.07,
+            "fleet_median_ms": 161.07,
+            "samples_ms": [
+              156.22,
+              163.87,
+              151.72,
+              161.07,
+              156.92,
+              167.52,
+              163.49,
+              155.93,
+              165.67,
+              162.6
+            ],
+            "min_ms": 151.72,
+            "mean_ms": 160.501,
+            "backend": "CUDA0",
+            "warmup": 3,
+            "repeats": 10,
+            "sm_clock_before_mhz": 2565.0,
+            "sm_clock_after_mhz": 2730.0
+          }
+        },
+        "Vulkan": {
+          "f16": {
+            "p50_ms": 263.43,
+            "fleet_median_ms": 263.43,
+            "samples_ms": [
+              259.6,
+              262.36,
+              275.51,
+              268.21,
+              260.73,
+              263.75,
+              263.65,
+              262.56,
+              263.43,
+              263.86
+            ],
+            "min_ms": 259.6,
+            "mean_ms": 264.366,
+            "backend": "Vulkan0",
+            "warmup": 3,
+            "repeats": 10,
+            "sm_clock_before_mhz": 2730.0,
+            "sm_clock_after_mhz": 2730.0
+          },
+          "q8_0": {
+            "p50_ms": 281.81,
+            "fleet_median_ms": 281.81,
+            "samples_ms": [
+              276.99,
+              283.07,
+              278.91,
+              279.98,
+              284.34,
+              285.29,
+              282.12,
+              286.04,
+              281.81,
+              276.54
+            ],
+            "min_ms": 276.54,
+            "mean_ms": 281.50899999999996,
+            "backend": "Vulkan0",
+            "warmup": 3,
+            "repeats": 10,
+            "sm_clock_before_mhz": 2730.0,
+            "sm_clock_after_mhz": 2730.0
+          }
+        },
+        "CPU": {
+          "f16": {
+            "p50_ms": 12255.15,
+            "fleet_median_ms": 12255.15,
+            "samples_ms": [
+              12297.29,
+              12174.58,
+              12255.15
+            ],
+            "min_ms": 12174.58,
+            "mean_ms": 12242.340000000002,
+            "backend": "CPU",
+            "warmup": 1,
+            "repeats": 3
+          },
+          "q8_0": {
+            "p50_ms": 16228.93,
+            "fleet_median_ms": 16228.93,
+            "samples_ms": [
+              13777.01,
+              16228.93,
+              22881.94
+            ],
+            "min_ms": 13777.01,
+            "mean_ms": 17629.293333333335,
+            "backend": "CPU",
+            "warmup": 1,
+            "repeats": 3
+          }
+        }
+      },
+      "torch": {
+        "fp32": {
+          "model": "pi4",
+          "policy": "fp32",
+          "res": "512x512",
+          "frames": {
+            "path": "/tmp/frames512.bin",
+            "sha256": "62d0d0c433a9b0522ad4567d6be69957cef3505952316aa42db9c076a1745106"
+          },
+          "p50_ms": 329.8314208984375,
+          "samples_ms": [
+            315.1165466308594,
+            343.6023254394531,
+            317.9096374511719,
+            329.8314208984375,
+            346.1980285644531,
+            313.0982360839844,
+            336.6245422363281,
+            324.16583251953125,
+            338.1739501953125,
+            351.93035888671875
+          ],
+          "mean_ms": 331.665087890625,
+          "session": "2026-12-17 21:09:25",
+          "gpu": {
+            "gpu": "NVIDIA GeForce RTX 4090",
+            "utilization_pct": 98.0,
+            "memory_used_mib": 10145.0,
+            "memory_total_mib": 24564.0,
+            "sm_clock_mhz": 2730.0
+          }
+        }
+      }
+    },
+    "pi3x": {
+      "res": "518x518",
+      "cpp": {
+        "CUDA": {
+          "f16": {
+            "p50_ms": 334.42,
+            "fleet_median_ms": 334.42,
+            "samples_ms": [
+              327.63,
+              332.95,
+              334.42,
+              332.78,
+              328.79,
+              338.36,
+              335.84,
+              339.15,
+              344.19,
+              348.94
+            ],
+            "min_ms": 327.63,
+            "mean_ms": 336.305,
+            "backend": "CUDA0",
+            "warmup": 3,
+            "repeats": 10,
+            "sm_clock_before_mhz": 2565.0,
+            "sm_clock_after_mhz": 2730.0
+          },
+          "q6_K": {
+            "p50_ms": 206.47,
+            "fleet_median_ms": 206.47,
+            "samples_ms": [
+              206.47,
+              206.07,
+              205.34,
+              207.61,
+              210.78,
+              208.33,
+              208.26,
+              204.08,
+              204.32,
+              212.92
+            ],
+            "min_ms": 204.08,
+            "mean_ms": 207.41799999999998,
+            "backend": "CUDA0",
+            "warmup": 3,
+            "repeats": 10,
+            "sm_clock_before_mhz": 2565.0,
+            "sm_clock_after_mhz": 2730.0
+          }
+        },
+        "Vulkan": {
+          "f16": {
+            "p50_ms": 267.93,
+            "fleet_median_ms": 267.93,
+            "samples_ms": [
+              240.03,
+              242.71,
+              254.14,
+              267.93,
+              290.59,
+              448.21,
+              473.72,
+              239.95,
+              293.06,
+              485.04
+            ],
+            "min_ms": 239.95,
+            "mean_ms": 323.53799999999995,
+            "backend": "Vulkan0",
+            "warmup": 3,
+            "repeats": 10,
+            "sm_clock_before_mhz": 2730.0,
+            "sm_clock_after_mhz": 2730.0
+          },
+          "q6_K": {
+            "p50_ms": 235.08,
+            "fleet_median_ms": 235.08,
+            "samples_ms": [
+              236.05,
+              234.24,
+              234.96,
+              235.08,
+              236.82,
+              236.52,
+              234.2,
+              234.59,
+              235.62,
+              239.79
+            ],
+            "min_ms": 234.2,
+            "mean_ms": 235.78699999999998,
+            "backend": "Vulkan0",
+            "warmup": 3,
+            "repeats": 10,
+            "sm_clock_before_mhz": 2730.0,
+            "sm_clock_after_mhz": 2730.0
+          }
+        },
+        "CPU": {
+          "f16": {
+            "p50_ms": 20801.25,
+            "fleet_median_ms": 20801.25,
+            "samples_ms": [
+              23055.14,
+              20801.25,
+              13156.08
+            ],
+            "min_ms": 13156.08,
+            "mean_ms": 19004.156666666666,
+            "backend": "CPU",
+            "warmup": 1,
+            "repeats": 3
+          },
+          "q8_0": {
+            "p50_ms": 18419.19,
+            "fleet_median_ms": 18419.19,
+            "samples_ms": [
+              14590.92,
+              18419.19,
+              18483.94
+            ],
+            "min_ms": 14590.92,
+            "mean_ms": 17164.683333333334,
+            "backend": "CPU",
+            "warmup": 1,
+            "repeats": 3
+          }
+        }
+      },
+      "torch": {
+        "fp32": {
+          "model": "pi3x",
+          "policy": "fp32",
+          "res": "518x518",
+          "frames": {
+            "path": "/tmp/frames518_from512.bin",
+            "sha256": "17d517bdaa040993cf15b65dd9c367f55a942bb5eb34c8d56493781eb4b20487"
+          },
+          "p50_ms": 338.6183776855469,
+          "samples_ms": [
+            333.9683837890625,
+            339.2010192871094,
+            334.9178466796875,
+            335.81158447265625,
+            344.2421875,
+            338.6183776855469,
+            333.4031066894531,
+            344.0500793457031,
+            341.2011413574219,
+            339.03411865234375
+          ],
+          "mean_ms": 338.4447845458984,
+          "session": "2026-12-17 21:09:43",
+          "gpu": {
+            "gpu": "NVIDIA GeForce RTX 4090",
+            "utilization_pct": 100.0,
+            "memory_used_mib": 15701.0,
+            "memory_total_mib": 24564.0,
+            "sm_clock_mhz": 2640.0
+          }
+        }
+      }
+    },
+    "mapanything": {
+      "res": "518x518",
+      "cpp": {
+        "CUDA": {
+          "f16": {
+            "p50_ms": 237.5,
+            "fleet_median_ms": 237.5,
+            "samples_ms": [
+              243.73,
+              238.91,
+              232.95,
+              242.83,
+              237.5,
+              235.96,
+              238.31,
+              237.03,
+              240.61,
+              232.49
+            ],
+            "min_ms": 232.49,
+            "mean_ms": 238.03199999999998,
+            "backend": "CUDA0",
+            "warmup": 3,
+            "repeats": 10,
+            "sm_clock_before_mhz": 2565.0,
+            "sm_clock_after_mhz": 2505.0
+          },
+          "q5_K": {
+            "p50_ms": 121.44,
+            "fleet_median_ms": 121.44,
+            "samples_ms": [
+              119.88,
+              121.44,
+              121.98,
+              118.59,
+              115.54,
+              124.59,
+              127.68,
+              122.38,
+              121.78,
+              115.8
+            ],
+            "min_ms": 115.54,
+            "mean_ms": 120.96599999999998,
+            "backend": "CUDA0",
+            "warmup": 3,
+            "repeats": 10,
+            "sm_clock_before_mhz": 2595.0,
+            "sm_clock_after_mhz": 2670.0
+          }
+        },
+        "Vulkan": {
+          "f16": {
+            "p50_ms": 154.78,
+            "fleet_median_ms": 154.78,
+            "samples_ms": [
+              154.66,
+              159.14,
+              153.45,
+              155.02,
+              154.12,
+              156.9,
+              160.42,
+              153.52,
+              160.68,
+              154.78
+            ],
+            "min_ms": 153.45,
+            "mean_ms": 156.269,
+            "backend": "Vulkan0",
+            "warmup": 3,
+            "repeats": 10,
+            "sm_clock_before_mhz": 2730.0,
+            "sm_clock_after_mhz": 2730.0
+          },
+          "q5_K": {
+            "p50_ms": 145.38,
+            "fleet_median_ms": 145.38,
+            "samples_ms": [
+              150.79,
+              156.33,
+              154.65,
+              165.32,
+              165.67,
+              145.38,
+              145.18,
+              141.81,
+              142.05,
+              141.81
+            ],
+            "min_ms": 141.81,
+            "mean_ms": 150.899,
+            "backend": "Vulkan0",
+            "warmup": 3,
+            "repeats": 10,
+            "sm_clock_before_mhz": 2670.0,
+            "sm_clock_after_mhz": 2700.0
+          }
+        },
+        "CPU": {
+          "f16": {
+            "p50_ms": 11563.87,
+            "fleet_median_ms": 11563.87,
+            "samples_ms": [
+              10672.08,
+              11563.87,
+              13038.0
+            ],
+            "min_ms": 10672.08,
+            "mean_ms": 11757.983333333332,
+            "backend": "CPU",
+            "warmup": 1,
+            "repeats": 3
+          },
+          "q8_0": {
+            "p50_ms": 13802.45,
+            "fleet_median_ms": 13802.45,
+            "samples_ms": [
+              13802.45,
+              12682.45,
+              14046.56
+            ],
+            "min_ms": 12682.45,
+            "mean_ms": 13510.486666666666,
+            "backend": "CPU",
+            "warmup": 1,
+            "repeats": 3
+          }
+        }
+      },
+      "torch": {
+        "fp32": {
+          "model": "mapanything",
+          "policy": "fp32",
+          "res": "518x518",
+          "frames": {
+            "path": "/tmp/frames518_from512.bin",
+            "sha256": "17d517bdaa040993cf15b65dd9c367f55a942bb5eb34c8d56493781eb4b20487"
+          },
+          "p50_ms": 277.6145935058594,
+          "samples_ms": [
+            265.670654296875,
+            271.8494567871094,
+            271.4470520019531,
+            268.82867431640625,
+            277.6145935058594,
+            390.3426513671875,
+            575.4187622070312,
+            531.5369262695312,
+            532.9810180664062,
+            533.8634033203125
+          ],
+          "mean_ms": 391.9553192138672,
+          "session": "2026-12-17 21:10:09",
+          "gpu": {
+            "gpu": "NVIDIA GeForce RTX 4090",
+            "utilization_pct": 100.0,
+            "memory_used_mib": 23251.0,
+            "memory_total_mib": 24564.0,
+            "sm_clock_mhz": 2565.0
+          }
+        }
+      }
+    },
+    "pi3": {
+      "res": "518x518",
+      "cpp": {
+        "CUDA": {
+          "f16": {
+            "p50_ms": 237.75,
+            "fleet_median_ms": 237.75,
+            "samples_ms": [
+              247.37,
+              240.87,
+              239.46,
+              236.8,
+              239.32,
+              246.23,
+              237.75,
+              236.83,
+              236.7,
+              233.61
+            ],
+            "min_ms": 233.61,
+            "mean_ms": 239.494,
+            "backend": "CUDA0",
+            "warmup": 3,
+            "repeats": 10,
+            "sm_clock_before_mhz": 2565.0,
+            "sm_clock_after_mhz": 2415.0
+          },
+          "q5_K": {
+            "p50_ms": 133.14,
+            "fleet_median_ms": 133.14,
+            "samples_ms": [
+              131.33,
+              136.22,
+              133.14,
+              129.6,
+              144.32,
+              180.12,
+              175.21,
+              135.98,
+              130.32,
+              132.32
+            ],
+            "min_ms": 129.6,
+            "mean_ms": 142.856,
+            "backend": "CUDA0",
+            "warmup": 3,
+            "repeats": 10,
+            "sm_clock_before_mhz": 2565.0,
+            "sm_clock_after_mhz": 2730.0
+          }
+        },
+        "Vulkan": {
+          "f16": {
+            "p50_ms": 128.84,
+            "fleet_median_ms": 128.84,
+            "samples_ms": [
+              128.84,
+              126.34,
+              127.76,
+              130.55,
+              126.65,
+              125.38,
+              131.16,
+              150.64,
+              141.49,
+              143.98
+            ],
+            "min_ms": 125.38,
+            "mean_ms": 133.279,
+            "backend": "Vulkan0",
+            "warmup": 3,
+            "repeats": 10,
+            "sm_clock_before_mhz": 2415.0,
+            "sm_clock_after_mhz": 2730.0
+          },
+          "q5_K": {
+            "p50_ms": 117.98,
+            "fleet_median_ms": 117.98,
+            "samples_ms": [
+              117.8,
+              116.44,
+              117.98,
+              118.26,
+              119.96,
+              116.18,
+              119.23,
+              117.39,
+              118.39,
+              125.32
+            ],
+            "min_ms": 116.18,
+            "mean_ms": 118.69500000000001,
+            "backend": "Vulkan0",
+            "warmup": 3,
+            "repeats": 10,
+            "sm_clock_before_mhz": 2730.0,
+            "sm_clock_after_mhz": 2640.0
+          }
+        },
+        "CPU": {
+          "f16": {
+            "p50_ms": 8513.61,
+            "fleet_median_ms": 8513.61,
+            "samples_ms": [
+              9012.78,
+              8513.61,
+              8038.24
+            ],
+            "min_ms": 8038.24,
+            "mean_ms": 8521.543333333333,
+            "backend": "CPU",
+            "warmup": 1,
+            "repeats": 3
+          },
+          "q8_0": {
+            "p50_ms": 12530.79,
+            "fleet_median_ms": 12530.79,
+            "samples_ms": [
+              11112.1,
+              12530.79,
+              18089.53
+            ],
+            "min_ms": 11112.1,
+            "mean_ms": 13910.806666666665,
+            "backend": "CPU",
+            "warmup": 1,
+            "repeats": 3
+          }
+        }
+      },
+      "torch": {
+        "fp32": {
+          "model": "pi3",
+          "policy": "fp32",
+          "res": "518x518",
+          "frames": {
+            "path": "/tmp/frames518_from512.bin",
+            "sha256": "17d517bdaa040993cf15b65dd9c367f55a942bb5eb34c8d56493781eb4b20487"
+          },
+          "p50_ms": 289.6700439453125,
+          "samples_ms": [
+            486.2671813964844,
+            496.0972900390625,
+            350.07489013671875,
+            272.028564453125,
+            293.56011962890625,
+            284.2999267578125,
+            287.44940185546875,
+            289.6700439453125,
+            280.1591491699219,
+            291.9952697753906
+          ],
+          "mean_ms": 333.1601837158203,
+          "session": "2026-12-17 21:10:25",
+          "gpu": {
+            "gpu": "NVIDIA GeForce RTX 4090",
+            "utilization_pct": 99.0,
+            "memory_used_mib": 11025.0,
+            "memory_total_mib": 24564.0,
+            "sm_clock_mhz": 2610.0
+          }
+        }
+      }
+    },
+    "vggt-1b": {
+      "res": "518x518",
+      "cpp": {
+        "CUDA": {
+          "f16": {
+            "p50_ms": 290.83,
+            "fleet_median_ms": 290.83,
+            "samples_ms": [
+              290.98,
+              287.22,
+              289.22,
+              287.93,
+              294.67,
+              291.19,
+              293.01,
+              290.83,
+              292.39,
+              286.87
+            ],
+            "min_ms": 286.87,
+            "mean_ms": 290.431,
+            "backend": "CUDA0",
+            "warmup": 3,
+            "repeats": 10,
+            "sm_clock_before_mhz": 2745.0,
+            "sm_clock_after_mhz": 2730.0
+          },
+          "q8_0": {
+            "p50_ms": 186.28,
+            "fleet_median_ms": 186.28,
+            "samples_ms": [
+              184.63,
+              187.0,
+              187.56,
+              184.76,
+              184.29,
+              193.52,
+              184.93,
+              187.54,
+              186.28,
+              187.5
+            ],
+            "min_ms": 184.29,
+            "mean_ms": 186.801,
+            "backend": "CUDA0",
+            "warmup": 3,
+            "repeats": 10,
+            "sm_clock_before_mhz": 2565.0,
+            "sm_clock_after_mhz": 2460.0
+          }
+        },
+        "Vulkan": {
+          "f16": {
+            "p50_ms": 191.27,
+            "fleet_median_ms": 191.27,
+            "samples_ms": [
+              190.18,
+              191.27,
+              197.06,
+              192.26,
+              190.72,
+              199.79,
+              193.63,
+              189.88,
+              191.94,
+              191.23
+            ],
+            "min_ms": 189.88,
+            "mean_ms": 192.796,
+            "backend": "Vulkan0",
+            "warmup": 3,
+            "repeats": 10,
+            "sm_clock_before_mhz": 2730.0,
+            "sm_clock_after_mhz": 2730.0
+          },
+          "q8_0": {
+            "p50_ms": 174.21,
+            "fleet_median_ms": 174.21,
+            "samples_ms": [
+              172.53,
+              175.22,
+              174.65,
+              173.95,
+              172.47,
+              174.33,
+              178.39,
+              178.4,
+              173.34,
+              174.21
+            ],
+            "min_ms": 172.47,
+            "mean_ms": 174.749,
+            "backend": "Vulkan0",
+            "warmup": 3,
+            "repeats": 10,
+            "sm_clock_before_mhz": 2460.0,
+            "sm_clock_after_mhz": 2730.0
+          }
+        },
+        "CPU": {
+          "f16": {
+            "p50_ms": 15407.63,
+            "fleet_median_ms": 15407.63,
+            "samples_ms": [
+              16379.51,
+              13762.63,
+              15407.63
+            ],
+            "min_ms": 13762.63,
+            "mean_ms": 15183.256666666666,
+            "backend": "CPU",
+            "warmup": 1,
+            "repeats": 3
+          },
+          "q8_0": {
+            "p50_ms": 12623.84,
+            "fleet_median_ms": 12623.84,
+            "samples_ms": [
+              19687.61,
+              12623.84,
+              12503.6
+            ],
+            "min_ms": 12503.6,
+            "mean_ms": 14938.35,
+            "backend": "CPU",
+            "warmup": 1,
+            "repeats": 3
+          }
+        }
+      },
+      "torch": {
+        "fp32": {
+          "model": "vggt-1b",
+          "policy": "fp32",
+          "res": "518x518",
+          "frames": {
+            "path": "/tmp/frames518_from512.bin",
+            "sha256": "17d517bdaa040993cf15b65dd9c367f55a942bb5eb34c8d56493781eb4b20487"
+          },
+          "p50_ms": 339.1507568359375,
+          "samples_ms": [
+            339.1507568359375,
+            339.8819885253906,
+            341.2797546386719,
+            351.69586181640625,
+            338.0264892578125,
+            363.35748291015625,
+            536.5401611328125,
+            333.79736328125,
+            337.0782775878906,
+            335.7388916015625
+          ],
+          "mean_ms": 361.6547027587891,
+          "session": "2026-12-17 21:10:47",
+          "gpu": {
+            "gpu": "NVIDIA GeForce RTX 4090",
+            "utilization_pct": 100.0,
+            "memory_used_mib": 11356.0,
+            "memory_total_mib": 24564.0,
+            "sm_clock_mhz": 2685.0
+          }
+        }
+      }
+    },
+    "dust3r": {
+      "res": "512x512",
+      "cpp": {
+        "CUDA": {
+          "f16": {
+            "p50_ms": 115.72,
+            "fleet_median_ms": 115.72,
+            "samples_ms": [
+              117.15,
+              115.12,
+              114.55,
+              118.47,
+              116.92,
+              116.92,
+              122.48,
+              114.13,
+              115.72,
+              113.66
+            ],
+            "min_ms": 113.66,
+            "mean_ms": 116.51200000000001,
+            "backend": "CUDA0",
+            "warmup": 3,
+            "repeats": 10,
+            "sm_clock_before_mhz": 2745.0,
+            "sm_clock_after_mhz": 2730.0
+          },
+          "q6_K": {
+            "p50_ms": 82.05,
+            "fleet_median_ms": 82.05,
+            "samples_ms": [
+              83.99,
+              81.16,
+              86.68,
+              87.34,
+              80.31,
+              81.76,
+              87.83,
+              87.46,
+              82.05,
+              81.46
+            ],
+            "min_ms": 80.31,
+            "mean_ms": 84.00399999999999,
+            "backend": "CUDA0",
+            "warmup": 3,
+            "repeats": 10,
+            "sm_clock_before_mhz": 2565.0,
+            "sm_clock_after_mhz": 2580.0
+          }
+        },
+        "Vulkan": {
+          "f16": {
+            "p50_ms": 80.21,
+            "fleet_median_ms": 80.21,
+            "samples_ms": [
+              73.83,
+              83.04,
+              80.13,
+              80.21,
+              85.61,
+              82.62,
+              80.53,
+              80.76,
+              80.06,
+              79.75
+            ],
+            "min_ms": 73.83,
+            "mean_ms": 80.654,
+            "backend": "Vulkan0",
+            "warmup": 3,
+            "repeats": 10,
+            "sm_clock_before_mhz": 2730.0,
+            "sm_clock_after_mhz": 2730.0
+          },
+          "q6_K": {
+            "p50_ms": 77.56,
+            "fleet_median_ms": 77.56,
+            "samples_ms": [
+              73.08,
+              73.82,
+              77.09,
+              78.8,
+              77.56,
+              73.72,
+              79.45,
+              82.19,
+              77.57,
+              78.58
+            ],
+            "min_ms": 73.08,
+            "mean_ms": 77.186,
+            "backend": "Vulkan0",
+            "warmup": 3,
+            "repeats": 10,
+            "sm_clock_before_mhz": 2730.0,
+            "sm_clock_after_mhz": 2730.0
+          }
+        },
+        "CPU": {
+          "f16": {
+            "p50_ms": 3880.21,
+            "fleet_median_ms": 3880.21,
+            "samples_ms": [
+              3880.21,
+              3783.45,
+              5174.23
+            ],
+            "min_ms": 3783.45,
+            "mean_ms": 4279.296666666666,
+            "backend": "CPU",
+            "warmup": 1,
+            "repeats": 3
+          },
+          "q8_0": {
+            "p50_ms": 4834.17,
+            "fleet_median_ms": 4834.17,
+            "samples_ms": [
+              4834.17,
+              4509.85,
+              8940.28
+            ],
+            "min_ms": 4509.85,
+            "mean_ms": 6094.766666666667,
+            "backend": "CPU",
+            "warmup": 1,
+            "repeats": 3
+          }
+        }
+      },
+      "torch": {
+        "fp32": {
+          "model": "dust3r",
+          "policy": "fp32",
+          "res": "512x512",
+          "frames": {
+            "path": "/tmp/frames512.bin",
+            "sha256": "62d0d0c433a9b0522ad4567d6be69957cef3505952316aa42db9c076a1745106"
+          },
+          "p50_ms": 123.92550659179688,
+          "samples_ms": [
+            121.60205078125,
+            290.1425476074219,
+            299.6408386230469,
+            285.28741455078125,
+            242.97882080078125,
+            125.34070587158203,
+            115.66925048828125,
+            123.22201538085938,
+            123.92550659179688,
+            122.41510772705078
+          ],
+          "mean_ms": 185.02242584228514,
+          "session": "2026-12-17 21:10:56",
+          "gpu": {
+            "gpu": "NVIDIA GeForce RTX 4090",
+            "utilization_pct": 100.0,
+            "memory_used_mib": 12155.0,
+            "memory_total_mib": 24564.0,
+            "sm_clock_mhz": 2730.0
+          }
+        }
+      }
+    },
+    "loopmap": {
+      "res": "512x512",
+      "cpp": {
+        "CUDA": {
+          "f16": {
+            "p50_ms": 355.5096,
+            "fleet_median_ms": 355.5096,
+            "samples_ms": [
+              359.0851,
+              351.1993,
+              355.5096,
+              361.2565,
+              352.0809,
+              364.9167,
+              350.2451,
+              610.2064,
+              609.9593,
+              350.6972
+            ],
+            "min_ms": 350.2451,
+            "mean_ms": 406.51561000000004,
+            "backend": null,
+            "warmup": 3,
+            "repeats": 10,
+            "sm_clock_before_mhz": 2745.0,
+            "sm_clock_after_mhz": 2670.0,
+            "executed_steps": 10,
+            "stop_step": 10,
+            "stopped": true
+          },
+          "q8_0": {
+            "p50_ms": 390.2456,
+            "fleet_median_ms": 390.2456,
+            "samples_ms": [
+              413.6382,
+              385.0566,
+              394.1811,
+              393.8424,
+              390.2456,
+              387.3168,
+              377.0752,
+              372.5762,
+              540.1096,
+              771.2165
+            ],
+            "min_ms": 372.5762,
+            "mean_ms": 442.52582,
+            "backend": null,
+            "warmup": 3,
+            "repeats": 10,
+            "sm_clock_before_mhz": 2730.0,
+            "sm_clock_after_mhz": 2205.0,
+            "executed_steps": 10,
+            "stop_step": 10,
+            "stopped": true
+          }
+        },
+        "Vulkan": {
+          "f16": {
+            "p50_ms": 483.0092,
+            "fleet_median_ms": 483.0092,
+            "samples_ms": [
+              508.0035,
+              542.4336,
+              607.7399,
+              989.5187,
+              477.059,
+              475.3823,
+              733.8146,
+              483.0092,
+              479.1899,
+              479.9957
+            ],
+            "min_ms": 475.3823,
+            "mean_ms": 577.6146400000001,
+            "backend": null,
+            "warmup": 3,
+            "repeats": 10,
+            "sm_clock_before_mhz": 2670.0,
+            "sm_clock_after_mhz": 2730.0,
+            "executed_steps": 10,
+            "stop_step": 10,
+            "stopped": true
+          },
+          "q8_0": {
+            "p50_ms": 534.5851,
+            "fleet_median_ms": 534.5851,
+            "samples_ms": [
+              510.0306,
+              529.9954,
+              550.3889,
+              521.819,
+              537.5627,
+              535.2673,
+              537.2689,
+              530.7687,
+              535.7389,
+              534.5851
+            ],
+            "min_ms": 510.0306,
+            "mean_ms": 532.3425500000001,
+            "backend": null,
+            "warmup": 3,
+            "repeats": 10,
+            "sm_clock_before_mhz": 2205.0,
+            "sm_clock_after_mhz": 2715.0,
+            "executed_steps": 10,
+            "stop_step": 10,
+            "stopped": true
+          }
+        },
+        "CPU": {
+          "f16": {
+            "p50_ms": 61323.8847,
+            "fleet_median_ms": 61323.8847,
+            "samples_ms": [
+              77043.8999,
+              61323.8847,
+              50520.9261
+            ],
+            "min_ms": 50520.9261,
+            "mean_ms": 62962.90356666667,
+            "backend": null,
+            "warmup": 1,
+            "repeats": 3,
+            "executed_steps": 10,
+            "stop_step": 10,
+            "stopped": true
+          },
+          "q8_0": {
+            "p50_ms": 57030.445,
+            "fleet_median_ms": 57030.445,
+            "samples_ms": [
+              61378.3393,
+              57030.445,
+              56208.2569
+            ],
+            "min_ms": 56208.2569,
+            "mean_ms": 58205.680400000005,
+            "backend": null,
+            "warmup": 1,
+            "repeats": 3,
+            "executed_steps": 10,
+            "stop_step": 10,
+            "stopped": true
+          }
+        }
+      },
+      "torch": {
+        "fp32": {
+          "model": "loopmap",
+          "policy": "fp32",
+          "res": "512x512",
+          "frames": {
+            "path": "/tmp/frames512.bin",
+            "sha256": "62d0d0c433a9b0522ad4567d6be69957cef3505952316aa42db9c076a1745106"
+          },
+          "p50_ms": 891.543701171875,
+          "samples_ms": [
+            890.4202270507812,
+            885.485595703125,
+            902.4000244140625,
+            898.8558959960938,
+            896.51611328125,
+            890.4785766601562,
+            888.2124633789062,
+            891.543701171875,
+            992.7874755859375,
+            1052.7447509765625
+          ],
+          "mean_ms": 918.944482421875,
+          "session": "2026-12-17 21:11:22",
+          "gpu": {
+            "gpu": "NVIDIA GeForce RTX 4090",
+            "utilization_pct": 100.0,
+            "memory_used_mib": 14163.0,
+            "memory_total_mib": 24564.0,
+            "sm_clock_mhz": 2715.0
+          }
+        },
+        "official": {
+          "model": "loopmap",
+          "policy": "official",
+          "res": "512x512",
+          "frames": {
+            "path": "/tmp/frames512.bin",
+            "sha256": "62d0d0c433a9b0522ad4567d6be69957cef3505952316aa42db9c076a1745106"
+          },
+          "p50_ms": 440.4920349121094,
+          "samples_ms": [
+            452.8875427246094,
+            447.2678527832031,
+            443.23236083984375,
+            440.4920349121094,
+            438.6988830566406,
+            450.93170166015625,
+            442.4560546875,
+            437.6658020019531,
+            432.5198974609375,
+            431.6029357910156
+          ],
+          "mean_ms": 441.7755065917969,
+          "session": "2026-12-17 21:00:36",
+          "gpu": {
+            "gpu": "NVIDIA GeForce RTX 4090",
+            "utilization_pct": 100.0,
+            "memory_used_mib": 7235.0,
+            "memory_total_mib": 24564.0,
+            "sm_clock_mhz": 2715.0
+          }
+        }
+      }
+    }
+  }
+}

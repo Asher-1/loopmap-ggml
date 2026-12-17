@@ -14,9 +14,9 @@ Every shipped cell passes, on all three backends, in all three modes (`f16` / `q
 | cpu-q8_0-adaptive | PASS | 4.75e-02 | 2.99e-03 |
 | cpu-q8_0-firing | PASS | 1.99e-01 | 4.13e-03 |
 | cpu-q8_0-fixed | PASS | 1.99e-01 | 4.13e-03 |
-| cpu-tiny-adaptive | PASS | 2.39e-06 | 2.49e-07 |
-| cpu-tiny-firing | PASS | 2.43e-06 | 2.37e-07 |
-| cpu-tiny-fixed | PASS | 2.39e-06 | 2.49e-07 |
+| cpu-tiny-adaptive | PASS | 2.00e-06 | 2.38e-07 |
+| cpu-tiny-firing | PASS | 1.49e-06 | 2.38e-07 |
+| cpu-tiny-fixed | PASS | 2.00e-06 | 2.38e-07 |
 | cuda-f16-adaptive | PASS | 1.86e-03 | 2.43e-04 |
 | cuda-f16-firing | PASS | 5.15e-03 | 2.27e-04 |
 | cuda-f16-fixed | PASS | 5.15e-03 | 2.27e-04 |
@@ -70,14 +70,6 @@ Overhead: -0.83% (min) / -0.86% (median); ON faster in 3/3 interleaved rounds.
 
 ## Charts
 
-### latency_torch_vs_cpp
-
-![latency_torch_vs_cpp](../charts/latency_torch_vs_cpp.png)
-
-### latency_arms
-
-![latency_arms](../charts/latency_arms.png)
-
 ### gate_matrix_heatmap
 
 ![gate_matrix_heatmap](../charts/gate_matrix_heatmap.png)
@@ -102,13 +94,11 @@ Overhead: -0.83% (min) / -0.86% (median); ON faster in 3/3 interleaved rounds.
 
 ![tier_matched_signals](../charts/tier_matched_signals.png)
 
-### official_eth3d_arms
+### multiview_eth3d
 
-![official_eth3d_arms](../charts/official_eth3d_arms.png)
+![multiview_eth3d](../charts/multiview_eth3d.png)
 
-### tier_attribution
-
-![tier_attribution](../charts/tier_attribution.png)
+LoopMap multi-view torch (66-set PyTorch, exact-FP32 metric path) vs C++ CUDA f16/q8_0 (50-set) over 2/4/8/16 views. Authoritative C++↔PyTorch parity = the aligned 4/8/16-view curves and the 924-set 2–32-view merged multi-view table (`bench_tdx_eth3d_merged.md`); 2-view is reference only. At 2 views 12/13 sets match exactly and the single differing set `DSC_0634` is one 20-point discrete AUC@5 bin (C++ f16/q8_0 80 vs torch 60), while its continuous metrics agree closely (ATE 0.00193 vs 0.00204, ray 0.363° vs 0.375°, depth 0.0111 vs 0.0112, pointmaps 0.0142 vs 0.0144); the 2-view mean is C++ 83.08 vs torch 81.54, so 2-view AUC@5 is not claimed to be identical.
 
 ### memory_scaling
 
@@ -129,6 +119,34 @@ Overhead: -0.83% (min) / -0.86% (median); ON faster in 3/3 interleaved rounds.
 ### patch_levers_ab
 
 ![patch_levers_ab](../charts/patch_levers_ab.png)
+
+## Multi-view fleet comparison (chart guide)
+
+The fleet charts use the TDX-style ETH3D multi-view protocol (2/4/8/16 views, 50 sets, equal weight per view count); the retired 130-set 2-view tables were removed. For C++↔PyTorch parity, the authoritative basis is the aligned 4/8/16-view curves and the 924-set 2–32-view merged multi-view table; 2-view is reference only (12/13 sets match and `DSC_0634` differs by one 20-point AUC@5 bin while its continuous metrics agree closely). MapAnything's low multi-view score is model behaviour, not a harness bug: PyTorch on the same 16-view set degrades the same way. Numbers and provenance: `../charts/fleet/fleet_summary.md` and `fleet/multiview/*.json`.
+
+### fleet/accuracy_vs_latency.png
+
+![accuracy_vs_latency](../charts/fleet/accuracy_vs_latency.png)
+
+Fleet accuracy vs latency: TDX-style ETH3D multi-view accuracy (2/4/8/16 views, 50 sets, C++ f16) against CUDA P50 latency (S=2 square, 512x512 patch-16 / 518x518 patch-14). LoopMap's rings carry its q8_0 tier; dust3r is pair-wise (no multi-view accuracy point).
+
+### fleet/size_vs_accuracy.png
+
+![size_vs_accuracy](../charts/fleet/size_vs_accuracy.png)
+
+Fleet quantization Pareto: multi-view depth / ATE / metric-scale accuracy against GGUF size. LoopMap is scale-free, so its metric-scale panel is intentionally N/A.
+
+### fleet/multiview_views_vs_metrics.png
+
+![multiview_views_vs_metrics](../charts/fleet/multiview_views_vs_metrics.png)
+
+Multi-view view-count curves (2/4/8/16 views) for every fleet model's f16 tier: LoopMap's advantage grows with view count.
+
+### fleet/speedup_vs_torch.png
+
+![speedup_vs_torch](../charts/fleet/speedup_vs_torch.png)
+
+Fleet speedup against the common same-session torch fp32 CUDA baseline for every model at S=2 square 512/518 latency (LoopMap's official bf16 recipe is recorded separately in `fleet_latency_unified.json`).
 
 ## Per-stage alignment (plan P0.3)
 

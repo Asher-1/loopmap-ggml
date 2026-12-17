@@ -1,0 +1,64 @@
+{
+ "_note": "Reference GGUF sizes/resolutions for fleet charts, read from the shipped GGUF files (MultiViewRecon/models/gguf and cpp_ggml/models/gguf) on 2026-12-17. Contains no accuracy or latency fields.",
+ "vggt-omega": {
+  "res": "512x512",
+  "gguf_gb": {
+   "f16": 2.2903432,
+   "q8_0": 1.316485984,
+   "q6_K": 1.047802656
+  }
+ },
+ "pi4": {
+  "res": "512x512",
+  "gguf_gb": {
+   "f16": 1.242289792,
+   "q8_0": 0.8891168
+  }
+ },
+ "pi3x": {
+  "res": "518x518",
+  "gguf_gb": {
+   "f16": 2.035329344,
+   "q8_0": 1.128469184,
+   "q6_K": 0.894197024
+  }
+ },
+ "mapanything": {
+  "res": "518x518",
+  "gguf_gb": {
+   "f16": 2.950534656,
+   "q8_0": 1.324961824,
+   "q5_K": 0.900175648
+  }
+ },
+ "pi3": {
+  "res": "518x518",
+  "gguf_gb": {
+   "f16": 1.923798432,
+   "q8_0": 1.027982112,
+   "q5_K": 0.669655584
+  }
+ },
+ "vggt-1b": {
+  "res": "518x518",
+  "gguf_gb": {
+   "f16": 2.543647232,
+   "q8_0": 1.503619136
+  }
+ },
+ "dust3r": {
+  "res": "512x512",
+  "gguf_gb": {
+   "f16": 1.227788928,
+   "q8_0": 0.732336768,
+   "q6_K": 0.60434496
+  }
+ },
+ "loopmap": {
+  "res": "512x512",
+  "gguf_gb": {
+   "f16": 2.294529312,
+   "q8_0": 1.318697856
+  }
+ }
+}

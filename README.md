@@ -189,6 +189,43 @@ See [docs/benchmarks.md](docs/benchmarks.md) for the full 1–2,000-frame tables
 
 ---
 
+## C++ ggml benchmark comparison charts
+
+The pure-C++ ggml runtime in [`cpp_ggml/`](cpp_ggml/) is evaluated against VGGT-Ω and the six other reference feedforward models on the **TDX-style ETH3D multi-view protocol** (official MapAnything ETH3DWAI random-walk sampler, seed 777; views 2/4/8/16, 50 sets, equal weight per view count; C++ f16 and shipped K tier). All accuracy charts use this multi-view protocol; the retired 130-set 2-view tables were removed. Full protocol, per-set JSONs, official paper Table 34/TDX comparisons and per-tier tables are in [cpp_ggml/models/MODEL_CARDS.md](cpp_ggml/models/MODEL_CARDS.md) and [cpp_ggml/benchmarks/charts/fleet/fleet_summary.md](cpp_ggml/benchmarks/charts/fleet/fleet_summary.md).
+
+| Model (C++ f16) | pointmaps AbsRel | z-depth AbsRel | ATE | AUC@5 | rot° |
+|---|---|---|---|---|---|
+| **LoopMap** | **0.0162** | **0.0128** | **0.0040** | **91.8** | **0.277** |
+| VGGT-Ω | 0.0252 | 0.0165 | 0.0075 | 82.7 | 0.618 |
+| pi4 | 0.0302 | 0.0230 | 0.0102 | 76.6 | 0.782 |
+| pi3x | 0.0354 | 0.0290 | 0.0152 | 71.3 | 0.716 |
+| vggt-1b | 0.0436 | 0.0365 | 0.0196 | 61.0 | 1.288 |
+| pi3 | 0.0558 | 0.0448 | 0.0290 | 61.8 | 1.020 |
+| mapanything | 0.0560 | 0.0458 | 0.0235 | 55.4 | 1.267 |
+| dust3r | — (pairwise only, S=2) | — | — | — | — |
+
+`loopmap-q8_0` tracks f16 within noise: pointmaps 0.0166, z-depth 0.0130, ATE 0.0039, AUC@5 91.8, rot 0.294°. LoopMap is scale-free by design, so `metric_scale_abs_rel` is N/A (no metric-scale head). MapAnything's low score is model behaviour, not a harness bug: its 2-view multi-view run is already low (AUC@5 56.9, pointmaps 0.0497, depth 0.0431), PyTorch on the same 16-view set degrades the same way, and its metric-scale error 0.163 is the best among the reference models while pose/dense geometry degrade with views.
+
+**Multi-view accuracy vs latency.** TDX-style ETH3D multi-view accuracy (2/4/8/16 views, 50 sets, C++ f16; rings = shipped K tier) against the unified same-session CUDA P50 latency at the steady-state S=2 square convention (512×512 patch-16 / 518×518 patch-14; not an accuracy metric). LoopMap sits at the top-left of every comparable accuracy panel (the metric-scale panel is N/A for scale-free LoopMap).
+
+![Fleet multi-view accuracy vs latency](cpp_ggml/benchmarks/charts/fleet/accuracy_vs_latency.png)
+
+**Multi-view view-count curves.** f16 metrics across 2/4/8/16 views: LoopMap's margin over VGGT-Ω and the other feedforward baselines grows with view count, the regime the official paper reports; a single 2-view slice hides it.
+
+![Fleet multi-view view-count curves](cpp_ggml/benchmarks/charts/fleet/multiview_views_vs_metrics.png)
+
+**LoopMap multi-view torch vs C++ reproducibility.** Official PyTorch LoopMap (66-set TDX reproduction, exact-FP32 metric path) against C++ CUDA f16 and q8_0 fast profile over 2/4/8/16 views. Authoritative C++↔PyTorch parity = the aligned 4/8/16-view curves and the 924-set 2–32-view merged multi-view table (`cpp_ggml/benchmarks/results/bench_tdx_eth3d_merged.md`); 2-view is reference only: 12/13 sets match exactly and the single differing set `DSC_0634` is one 20-point AUC@5 bin (C++ f16/q8_0 80 vs torch 60), while its continuous metrics agree closely (ATE 0.00193 vs 0.00204, ray 0.363° vs 0.375°, depth 0.0111 vs 0.0112, pointmaps 0.0142 vs 0.0144). The 2-view mean is C++ 83.08 vs torch 81.54; 2-view AUC@5 is not claimed to be identical.
+
+![LoopMap multi-view torch vs C++](cpp_ggml/benchmarks/charts/multiview_eth3d.png)
+
+**Quantization Pareto and speedup.** Multi-view accuracy against GGUF size (LoopMap is scale-free, so the metric-scale panel is intentionally N/A), and fleet speedup against the same-session common torch fp32 CUDA baseline for every model (LoopMap's official bf16 autocast + TF32 baseline is recorded separately in the summary).
+
+![Fleet size vs accuracy](cpp_ggml/benchmarks/charts/fleet/size_vs_accuracy.png)
+
+![Fleet speedup vs torch](cpp_ggml/benchmarks/charts/fleet/speedup_vs_torch.png)
+
+---
+
 ## Demos
 
 - **Interactive web demo (Gradio):** drop images or a video, step through decoded passes in the 3D viewer, run keyframe SLAM, and export NPZ, GLB, COLMAP binary, or TUM trajectories:

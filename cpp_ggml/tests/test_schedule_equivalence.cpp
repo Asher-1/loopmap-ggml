@@ -1,18 +1,31 @@
 // Schedule equivalence tests: the plain three-graph schedule against the
-// memory-efficient (chunked) schedules.
+// memory-efficient (chunked), accelerated/sparse and sequence-parallel
+// schedules.
 //
 // Summary of tests in this file:
 // - chunked_matches_plain: the chunked schedule with device-resident state
-//   reproduces the plain pose_enc / depth / points / intrinsics and the
-//   per-transition signals within the chunk-rounding bound.
+//   (retained_outputs auto, the upstream endpoint/decode schedule) reproduces
+//   the plain pose_enc / depth / points / intrinsics and the per-transition
+//   signals within the chunk-rounding bound.
+// - single_tile_plain_matches_plain: the default auto GPU schedule's
+//   single-tile shortcut (one frame chunk, one query chunk, no offload/sparse)
+//   uses the plain inventory and matches it bit-for-bit.
 // - offload_matches_plain: the same with x_0, the latent and the dense taps
 //   kept in host memory (uploaded/downloaded one frame chunk at a time).
 // - camera_retention_matches_pose: retained_outputs=camera decodes the same
 //   pose as the dense schedule and keeps no depth.
 // - none_retention_decodes_nothing: retained_outputs=none decodes no pass.
+// - sparse_sampled_matches_dense: the ASAP3R-style sampled global attention
+//   (accelerate=sparse, budget 0.5, dense threshold 0) stays within the sampled
+//   tolerance of the dense global attention on the tiny model.
 // - sp_matches_single: two sequence-parallel ranks on ONE device reproduce the
 //   single-rank outputs (the protocol check of P3; skipped when the runtime
 //   has no sequence-parallel support compiled in).
+// - sparse_sp_matches_single: sparse attention under in-process SP(P=2)
+//   matches the single-rank sparse run within the sampled tolerance.
+// - resume_matches_full: loop continuation (return_state/resume) is bit-exact
+//   for plain, chunked, offload, SP(P=2) and sparse (centroids restored from
+//   the v2 state).
 //
 // Usage: test_schedule_equivalence <gguf> <frames.bin> <S> <H> <W>
 //
@@ -153,6 +166,19 @@ int main(int argc, char** argv) {
         }
     };
 
+    // The default auto GPU schedule resolves to a single tile on the gate
+    // geometry (and on the tiny model). It must use the plain inventory and
+    // reproduce it exactly, not merely within a chunking bound.
+    {
+        loopmap::RuntimeOptions ro = plain;
+        ro.memory_efficient = true;
+        ro.chunk_tokens = 65536;
+        ro.accelerated = true;
+        ro.dense_token_threshold = 53248;
+        ro.retained_outputs = -1;
+        compare("single-tile", run_with(*model, be, S, H, W, frames, ro), true);
+    }
+
     // ---- chunked, device-resident state ----
     {
         loopmap::RuntimeOptions ro = plain;
@@ -195,6 +221,39 @@ int main(int argc, char** argv) {
                r.out.executed_steps);
     }
 
+    // ---- accelerated sampled global attention (ASAP3R-style) ----
+    {
+        loopmap::RuntimeOptions ro = plain;
+        ro.memory_efficient = true;
+        ro.chunk_tokens = 4;
+        ro.accelerated = true;
+        ro.accelerate_preset = "sparse";
+        ro.dense_token_threshold = 0;
+        ro.sparse_budget = 0.5f;
+        ro.min_sampled_keys = 2;
+        ro.warm_start_kmeans = true;
+        ro.accelerate_seed = 31;
+        const Run r = run_with(*model, be, S, H, W, frames, ro);
+        CHECK(r.ok);
+        if (r.ok) {
+            CHECK(r.out.stop_step == ref.out.stop_step);
+            CHECK(r.out.executed_steps == ref.out.executed_steps);
+            const loopmap::LoopMapPass* p = r.out.primary();
+            CHECK(p != nullptr);
+            if (p) {
+                const float dp = max_abs_diff(rp->pose_enc, p->pose_enc);
+                const float dc =
+                    max_abs_diff(rp->camera_to_world, p->camera_to_world);
+                const float ds = max_abs_diff(ref.out.signals, r.out.signals);
+                printf("sparse-sampled   pose %.3e c2w %.3e signals %.3e\n",
+                       (double)dp, (double)dc, (double)ds);
+                CHECK(dp < 5e-2f);
+                CHECK(dc < 5e-2f);
+                CHECK(ds < 5e-2f);
+            }
+        }
+    }
+
     // ---- sequence-parallel: two ranks on one device ----
     {
         loopmap::RuntimeOptions ro = plain;
@@ -204,6 +263,36 @@ int main(int argc, char** argv) {
             compare("sp(P=2)", r, true);
         } else {
             printf("sp(P=2)          not available in this build (skipped)\n");
+        }
+    }
+    {
+        loopmap::RuntimeOptions ro = plain;
+        ro.sequence_parallel = 2;
+        ro.memory_efficient = true;
+        ro.chunk_tokens = 4;
+        ro.accelerated = true;
+        ro.accelerate_preset = "sparse";
+        ro.dense_token_threshold = 0;
+        ro.sparse_budget = 0.5f;
+        ro.min_sampled_keys = 2;
+        ro.warm_start_kmeans = true;
+        ro.accelerate_seed = 31;
+        loopmap::RuntimeOptions single = ro;
+        single.sequence_parallel = 1;
+        const Run base = run_with(*model, be, S, H, W, frames, single);
+        const Run r = run_with(*model, be, S, H, W, frames, ro);
+        CHECK(base.ok && r.ok);
+        if (base.ok && r.ok && base.out.primary() && r.out.primary()) {
+            const float dp = max_abs_diff(base.out.primary()->pose_enc,
+                                          r.out.primary()->pose_enc);
+            const float dc = max_abs_diff(base.out.primary()->camera_to_world,
+                                          r.out.primary()->camera_to_world);
+            const float ds = max_abs_diff(base.out.signals, r.out.signals);
+            printf("sparse-sp(P=2)   pose %.3e c2w %.3e signals %.3e\n",
+                   (double)dp, (double)dc, (double)ds);
+            CHECK(dp < 5e-2f);
+            CHECK(dc < 5e-2f);
+            CHECK(ds < 5e-2f);
         }
     }
 
@@ -248,6 +337,28 @@ int main(int argc, char** argv) {
             } else {
                 printf("resume-sp(P=2)   not available in this build "
                        "(skipped)\n");
+            }
+        }
+        {
+            loopmap::RuntimeOptions ro = plain;
+            ro.memory_efficient = true;
+            ro.chunk_tokens = 4;
+            ro.accelerated = true;
+            ro.accelerate_preset = "sparse";
+            ro.dense_token_threshold = 0;
+            ro.sparse_budget = 0.5f;
+            ro.min_sampled_keys = 2;
+            ro.warm_start_kmeans = true;
+            ro.accelerate_seed = 31;
+            const Run full = run_with(*model, be, S, H, W, frames, ro);
+            const Run part = resume_run(ro);
+            CHECK(full.ok && part.ok);
+            if (full.ok && part.ok && full.out.primary() &&
+                part.out.primary()) {
+                const float dd = max_abs_diff(full.out.primary()->depth,
+                                              part.out.primary()->depth);
+                printf("resume-sparse    depth %.3e\n", (double)dd);
+                CHECK(dd == 0.0f);
             }
         }
     }

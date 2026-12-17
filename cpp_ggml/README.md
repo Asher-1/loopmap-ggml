@@ -9,9 +9,16 @@ and is the torch reference every gate compares against.
 cpp_ggml/
   CMakeLists.txt              LOOPMAP_GGML_{CUDA,METAL,VULKAN,HIPBLAS,ENABLE_DUMP,...}
   include/loopmap_ggml/capi.h C ABI (opaque ctx/options, typed result, thread-local last_error)
-  src/                        backend / gguf_loader / image_io / camera / loopmap_graph / capi / cli
-  scripts/                    converter, torch reference dump, gate matrix, patch stack,
+  src/                        backend / gguf_loader / image_io / camera / loopmap_graph /
+                              schedule (unified accelerate/memory presets) /
+                              sparse_attn (host ASAP3R sampled attention) / capi / cli
+  scripts/                    converter, torch reference dump, gate matrix + schedule
+                              gate, bench_w8a16 (resident memory/numeric A/B),
+                              patch stack,
                               bench_patches / bench_fa_f32acc_ab / bench_latency /
+                              bench_fleet_latency_unified /
+                              bench_multiview_fleet / bench_pytorch_multiview /
+                              plot_fleet_comparison /
                               bench_memory / compare_reconstruction_loopmap /
                               recon_alignment_loopmap (multi-scene alignment +
                               GLB viewer site) / plot_charts_loopmap,
@@ -20,8 +27,11 @@ cpp_ggml/
   tests/                      test_capi, test_fa_f32acc (64-dim maskless GQA=1
                               flash-attn ON/OFF vs exact reference),
                               test_loop_parity, test_s2_independence,
-                              test_schedule_equivalence (plain vs chunked vs offload),
-                              test_sp_dist (multi-process sequence-parallel)
+                              test_schedule_equivalence (plain vs chunked vs
+                              offload vs sparse/SP),
+                              test_schedule_options (preset resolution),
+                              test_sp_dist (multi-process sequence-parallel +
+                              sparse session resume)
   third_party/ggml            submodule pinned to v1.2.0
   third_party/ggml-patches/   three backend rollups (loopmap-ggml-cpu.patch +
                               loopmap-ggml-cuda.patch + loopmap-ggml-vulkan.patch)
@@ -30,7 +40,8 @@ cpp_ggml/
                               split + perf logger, CUDA/Vulkan norm block size,
                               Vulkan mul-mat split-K factor, Vulkan
                               NORM+MUL+ADD fusion, CUDA `fa-f32acc` F32 VKQ
-                              flash-attention accumulator) plus
+                              flash-attention accumulator) plus the
+                              w8a16-exact Q8_0/cuBLAS routing and
                               loopmap-ggml-alloc.patch
                               (per-chunk gallocr size query + explicit pool
                               reserve for the shared memory-efficient graph
@@ -51,9 +62,10 @@ cpp_ggml/
                               (the shipped GGUFs are published, see
                               "Get the GGUFs" below and models/MODEL_CARDS.md)
   benchmarks/results         gate logs / matrix, bench_*.json, REPORT.md,
-                              patches.md, STATUS.md
-  benchmarks/charts          15 measurement charts (plot_charts_loopmap.py),
-                              the q5_K history chart, and the 5 reconstruction figures
+                              patches.md, STATUS.md, fleet/ (fleet-chart inputs)
+  benchmarks/charts          12 measurement charts (plot_charts_loopmap.py),
+                              the 5 reconstruction figures, and fleet/
+                              (cross-model comparison, plot_fleet_comparison.py)
 ```
 
 ## Build
@@ -66,6 +78,11 @@ cmake -S cpp_ggml -B cpp_ggml/build-vulkan -DLOOPMAP_GGML_VULKAN=ON
 cmake --build cpp_ggml/build-cpu -j
 ```
 
+The CUDA build defaults to the runtime-selectable W8A16 exact path
+(`LOOPMAP_CUDA_FORCE_CUBLAS`, set by the runtime);
+`-DLOOPMAP_W8A16_CUBLAS=ON` pins the exact cuBLAS path for an A/B-only binary,
+while `LOOPMAP_W8A16_MMQ=1` selects native MMQ at process start.
+
 `cpp_ggml/run_loopmap_ggml.sh` wraps the same commands (`build`, `convert`,
 `infer`, `gate`, `bench`, `patches`) and auto-detects the backend.
 
@@ -73,7 +90,8 @@ The configure step applies `third_party/ggml-patches/*.patch` idempotently;
 `bash scripts/verify_ggml_patch_stack.sh` replays the whole stack on a pristine
 export and requires it to reproduce the worktree byte for byte (currently
 `RESULT: PASS`, 4/4 patch files applied, zero skipped; the three backend
-rollups carry the 13 levers and `loopmap-ggml-alloc.patch` adds the shared
+rollups carry the 13 performance levers plus the w8a16-exact routing and
+`loopmap-ggml-alloc.patch` adds the shared
 pool chunk-size API). Performance levers have env-var control arms, so A/B is
 one binary twice: `python scripts/bench_patches.py --frames <frames.bin>`
 covers the 7 S=2 plain-schedule levers 0002–0008; 0001/0009/0010–0012 are in
@@ -95,6 +113,13 @@ hf download Asher-1/multi_view_recon \
     loopmap-f16.gguf loopmap-q8_0.gguf loopmap-tiny-f32.gguf \
     --local-dir models/gguf
 ```
+
+`loopmap-tiny-f32.gguf` is random weights from `tests/conftest.py`; its
+`trunc_normal_` blocks depend on the torch initializer stream, so a fixture
+built under a different torch version differs from the current `make_tiny_model()`.
+The local fixture was rebuilt on 2026-12-17 with the converter above; if the
+published copy does not match your torch's `make_tiny_model()`, rebuild it
+locally (`scripts/convert_loopmap_to_gguf.py --tiny ... --outtype f32`).
 
 `models/MODEL_CARDS.md` is the reference for what each file is, every metric
 measured against it, and why the K-quant tiers (q6_K, q5_K) are not supported.
@@ -221,6 +246,23 @@ pipeline and flash attention selects the f32acc score/softmax shader (the fp16
 shader's output accumulator stays `FLOAT_TYPE`; parity's `GGML_VK_DISABLE_F16`
 makes the whole shader float) — see `AGENTS.md` / `STATUS.md`.
 
+`scripts/e2e_schedule_gate.sh loopmap` is the end-to-end gate for the upstream
+08f4522 default schedule and sparse attention: it compares the torch
+`LoopMapper` defaults (`accelerate=auto`, `memory_efficient=auto` -> W8A16,
+balanced dense on the gate frames) and forced `sparse` (budget 0.5,
+min_sampled_keys 64, dense_token_threshold 0) against the C++ CLI's default
+auto and sparse preset on CUDA and Vulkan, both profiles, over the three gate
+modes (`benchmarks/results/gate_schedule/schedule_gate_matrix.md`: **24/24
+PASS**; the K_stop equality layer holds in every cell, including sparse
+firing where both arms stop at pass 5). The `w8a16` tolerance row was
+recalibrated from fresh CUDA/Vulkan floors and tightened to ~2x headroom
+(pose 0.11, c2w 0.65, intrinsics 1.2e-3, depth 7.0e-3, points 0.88,
+signal 6.3e-2), and the gate now also checks scale-normalized `rms_rel` and
+`max_abs_rel` bounds (`TOL_NORM`); the W8A16 resident-vs-old-staging invariant
+is a separate zero-tolerance bit-exact gate in `scripts/bench_w8a16.py`.
+The calibration data, root cause and before/after evidence are in
+`benchmarks/results/w8a16_tolerance.md`.
+
 **f16 and q8_0 are the shipped tiers; no K-quant tier is shipped.** The
 quantized tiers are *not* numerically equivalent to torch on this model: the
 aggregator runs K times and the signal is the RMSE of a difference of two
@@ -228,27 +270,240 @@ nearly-equal latents, so weight rounding compounds and is amplified (q8_0 ≈
 50× the f16 floor on the signal). Their tolerances make those
 cells regression gates, not equivalence claims. K_stop matches in every
 shipped cell. The K-quant tiers (q6_K, q5_K) were removed together with their
-converter / gate / benchmark support: q6_K flips K_stop in the firing mode on
-all three backends, and q5_K loses accuracy and speed on every axis.
-`models/MODEL_CARDS.md` records why both are not supported; q5_K's landed
-history stays under `benchmarks/results/`.
+converter / gate / benchmark / result support: q6_K flips K_stop in the firing
+mode on all three backends, and q5_K loses accuracy and speed on every axis.
+`models/MODEL_CARDS.md` records why both are not supported.
+
+## Fleet comparison charts
+
+The cross-model fleet charts live in `benchmarks/charts/fleet/`
+(`accuracy_vs_latency.png`, `speedup_vs_torch.png`, `size_vs_accuracy.png`,
+`multiview_views_vs_metrics.png`, `fleet_summary.md/.json`): the 7 reference
+models from MultiViewRecon's fleet chart plus LoopMap, generated by
+`scripts/plot_fleet_comparison.py` from landed artifacts only. LoopMap is
+added on the same protocol so the rows are comparable:
+
+* accuracy = **TDX-style ETH3D multi-view** (official MapAnything ETH3DWAI
+  random-walk sampler, seed 777, covisibility 0.025): views 2 / 4 / 8 / 16,
+  1 set per (scene, count) pair = 50 sets, 512x336 for patch-16 models
+  (vggt-omega / pi4 / LoopMap) and 518x336 for patch-14 models (pi3x /
+  mapanything / pi3 / vggt-1b), equal weight per view count, C++ f16 and
+  shipped K tier through `scripts/bench_multiview_fleet.py` (raw JSONs under
+  `benchmarks/results/fleet/multiview/`). The common panel stops at 16 views
+  because the reference CLI has no chunked schedule and 32 views OOMs on the
+  24 GB card (measured graph allocations 15–30 GiB plus 4–4.8 GB weights;
+  LoopMap's plain schedule needs 17.4/30.6 GiB at 24/32 and uses its chunked
+  schedule there); LoopMap's full 2–32-view table (`bench_tdx_eth3d_merged.md`)
+  and the official paper ETH3D/TDX multi-view comparisons are documented in
+  `benchmarks/results/fleet/pytorch_official_check.md`. Dust3r is pair-wise
+  (S=2 only), so it has no multi-view accuracy point;
+* the retired 130-set 2-view MapAnything tables and scripts' old outputs
+  were deleted; no accuracy ranking uses that protocol;
+* C++↔PyTorch parity basis: authoritative = the aligned 4/8/16-view curves
+  and the 924-set 2–32-view merged multi-view table
+  (`bench_tdx_eth3d_merged.md`); 2-view is reference only (12/13 sets match
+  and `DSC_0634` differs by one 20-point AUC@5 bin while its continuous
+  metrics agree closely);
+* speed = steady-state P50 at S=2 square inputs, re-measured in one unified
+  same-session pass for all 8 models (`scripts/bench_fleet_latency_unified.py`,
+  `benchmarks/results/fleet/fleet_latency_unified.json`): GPU warmup 3 +
+  repeats 10, CPU warmup 1 + repeats 3, lower-median P50, load/graph-build
+  excluded; patch-16 models use `/tmp/frames512.bin` and patch-14 models use
+  the same frame pair bilinearly resized to 518x518 (the old `frames518` had
+  duplicate identical views). LoopMap runs its shipped adaptive loop
+  (`K_stop=10` on those frames). This is the steady-state latency convention,
+  not an accuracy metric; shared desktop load still varies, so raw samples and
+  GPU clocks are in the JSON;
+* each speedup uses the **same torch fp32 CUDA baseline** (no autocast, TF32
+  off, model-internal autocast islands disabled) for every model, measured in
+  that same session on the same frames.
+  LoopMap's official bf16 autocast + TF32 recipe is also recorded separately
+  (440.5 ms official vs 891.5 ms common fp32 on this session); the chart uses
+  the common fp32 baseline for an apples-to-apples speedup;
+* LoopMap ships f16 + q8_0 only, so its ring / K-tier column carries q8_0
+  (like pi4 and vggt-1b) and the tiny random-weight fixture is not plotted;
+* LoopMap has no metric-scale head, so `metric_scale_abs_rel` is N/A and it
+  is not drawn on that panel rather than given a fabricated value;
+* MapAnything's low multi-view score is model behaviour, not a harness bug:
+  its 2-view multi-view run is already low, and PyTorch on the same
+  16-view set degrades the same way; its metric-scale error 0.163 is the
+  best of the reference models while its pose/dense geometry degrade with
+  views.
+
+The headline latency / torch-baseline input is the unified same-session
+`benchmarks/results/fleet/fleet_latency_unified.json`; reference GGUF
+sizes/resolutions come from `benchmarks/results/fleet/fleet_reference_gguf.json`
+(read from the shipped GGUFs; no historical fields). Provenance,
+fairness rules and the session caveats are in
+`benchmarks/charts/fleet/fleet_summary.md` and
+`benchmarks/results/fleet/README.md`. Why LoopMap has no metric-scale
+value and how the upstream multi-view protocols compare with the local
+66-set PyTorch reproduction is documented (with raw per-set PyTorch evidence
+under `benchmarks/results/fleet/pytorch_check/`) in
+`benchmarks/results/fleet/pytorch_official_check.md`.
 
 ## Schedules
 
-The runtime has two schedules; both are built from the same staged weights.
+The runtime has three schedules; all are built from the same staged weights.
+Upstream `3977ded` is a Python-only refactor of `demo/demo_slam.py` (no model
+or inference semantics); `08f4522`'s Gradio/SLAM changes are also Python
+frontends. The pure C++ path exposes the same unified options through the CLI
+and C API below, but it does not wrap the Python web demos: its user-facing
+surface is `loopmap-cli` / `loopmap_run_*` and the reconstruction scripts.
 
-**plain** (default): three graphs (ENCODE once, REFINE K times, DECODE on the
-passes that are decoded), each with its own context, pool and state buffer.
+### Unified upstream schedules (08f4522)
 
-**memory-efficient** (`--memory-efficient`, mirrors
+The CLI and C API default to the same unified presets as upstream
+`LoopMapper(accelerate="auto", memory_efficient="auto")`:
+
+| option | values | resolution |
+|---|---|---|
+| `--accelerate` | `auto\|balanced\|sparse\|low_vram\|off` | `auto` is `balanced` on a GPU backend (CUDA / Vulkan / Metal) and `off` on CPU; explicit GPU-only presets fail on CPU |
+| `--memory-efficient` | `auto\|on\|offload\|low_vram\|off` | `auto` on GPU is chunk 65536 + host offload above 1,000,000 patches + W8A16; `low_vram` is 16384 / 250,000; CPU+SP `auto` is `on`; CPU single-process `auto` is `off`; SP requires memory efficiency |
+| `--no-quantize-weights` | flag | disable the default W8A16 trunk weight quantization |
+| `--sparse-budget f` | `(0,1]` | fraction of candidate patch keys sampled per query cluster (preset 0.01) |
+| `--dense-token-threshold n` | `>=0` | dense global attention up to `n` global tokens; 0 always samples (balanced 53248, low_vram 32768, sparse 0) |
+| `--min-sampled-keys n` | `>=2` | sampled patch-key floor per `(head, cluster)` (balanced 2560, low_vram 1536, sparse 2) |
+| `--no-warm-start-kmeans` | flag | disable cross-pass centroid warm start (pass 2 uses 2 Lloyd iterations, later passes 1) |
+| `--accelerate-seed n` | int | base sampling seed (default 31) |
+| `--chunk-tokens n` / `--host-offload-above-patches n` | explicit fields | override the resolved memory schedule |
+| `--retained-outputs auto\|dense\|camera\|none` | default `auto` | `auto` mirrors upstream `can_be_endpoint`: capture cached taps only on passes that can be an endpoint, are in `decode_steps`, or are the resumed last pass; explicit modes keep the old fixed layout |
+
+The same presets and fields are exposed through the C API
+(`loopmap_options_set_accelerate`, `loopmap_options_set_memory_efficient`,
+`loopmap_options_set_quantize_weights`, the accelerate field setters, and
+`loopmap_options_set_chunk_tokens` / `set_host_offload_above_patches` /
+`set_retained_outputs`), validated and resolved by the shared
+`src/schedule.cpp` (also `test_schedule_options`). `accelerate` on with
+`memory_efficient=off` runs the single-tile chunked inventory
+(`chunk_tokens = max(8192, local tokens)`), exactly like upstream
+`unchunked_memory_for_tokens`.
+
+**Single-tile fast path.** When the resolved geometry fits ONE frame chunk and
+ONE query chunk and neither host offload, sampled global attention nor
+sequence parallelism is active, the scheduler uses the plain three-graph
+inventory. It is mathematically identical to the chunked inventory but avoids
+the per-layer graph-dispatch tax (measured on S=2 336x512: 323.5 ms vs 392.8 ms
+for the chunked inventory, same 11 passes and W8A16 exact arm).
+`LOOPMAP_NO_SINGLE_TILE=1` is the same-binary A/B control; the explicit
+`camera`/`none` retentions, offload (`host_offload_above_patches` reached),
+sparse, and SP paths always stay chunked. The three memory presets (`on`,
+`offload`, `low_vram`) are all implemented by the same chunked inventory:
+`on` keeps x_0/the latent/taps on device, `offload` (threshold 0) moves them
+to host, and `low_vram` combines chunk 16384 with offload above 250,000
+patches.
+
+**W8A16 trunk quantization** (`loopmap/models/weight_quantization.py`): the
+432 linear weights of `image_encoder` (`bb.blocks.*`) and `aggregator`
+(`agg.frame.*`, `agg.inter.*`) are quantized with per-output-channel symmetric
+INT8: `absmax = max(|w|).clamp_min(1e-8)`, `scale = absmax / 127`,
+`q = round_half_even(w * 127 / absmax).clamp(-127, 127)`. `patch_embed`,
+`token_fusion`, camera/dense heads, norms and tokens stay full precision;
+LayerScale folding is disabled while quantizing.
+
+The fast GPU profile keeps the INT8 values **resident** as ggml `Q8_0` blocks:
+the Q8_0 payload is the exact W8A16 int8 value (`d = 1` block marker), and the
+exact per-output-row scale is a **separate F32 tensor** passed to
+`ggml_mul_mat_ext` (CUDA dequant reads it directly; Vulkan has the
+`dequant_q8_0_scale` shader/pipeline that consumes the F32 scale and skips the
+post-scale pass, converting 16 contiguous elements per thread with two
+16-byte vector stores). The CUDA exact arm (`LOOPMAP_CUDA_FORCE_CUBLAS`, set by
+default) dequantizes Q8_0 to `fp16(q * scale_f32)` in the cuBLAS wrapper
+without quantizing activations; Vulkan uses its F16 dequant pipeline and
+disables its q8_1 activation hint. The parity profile keeps the old
+staging-time dequantization to F32 as the numeric reference. The resident and
+old-staging paths are **bit-exact** on CUDA and Vulkan (all six metrics and
+K_stop; `scripts/bench_w8a16.py` fails if not), which also fixed the old
+fp16-block-scale rounding and Q8_0 accumulate-skip-marker bugs; see
+`benchmarks/results/w8a16_tolerance.md`. On `loopmap-f16.gguf` the 432 trunk
+weights drop from 1.812 GB F16 to **0.963 GB Q8_0** and the staged weight
+buffer from 2.915 GB to **1.854 GB**; the controlled single-pass
+`ggml_backend_dev_memory` delta is **~1.06 GB** (device-free accounting) and
+1.058 GB of weight buffer. `scripts/bench_w8a16.py` reproduces the
+CUDA/Vulkan memory and numeric A/B evidence
+(`benchmarks/results/w8a16_resident_*.json/.md`). The CLI meta JSON exposes
+`weights_buffer_bytes`, `w8a16_resident_bytes`, `w8a16_f16_bytes`,
+`device_free_bytes` and `device_total_bytes`; `Impl::~Impl` releases the staged
+weight buffer, graph contexts/pools and the shared SP buffers.
+
+The native Q8_0 MMQ arm is available with `LOOPMAP_W8A16_MMQ=1`; it quantizes
+activations to q8_1 as well, still passes the measured `w8a16` gate tier, but
+it is not the W8A16 weight-only reference. On the fused exact path it is
+slower than the default (293.7 ms vs 198.7 ms fixed-11 S=2 fast), so it is an
+optional comparison arm rather than the speed path.
+`LOOPMAP_W8A16_DEQUANT_STAGE=1` restores the pre-resident staging path for a
+same-binary A/B. `LOOPMAP_W8A16_CUBLAS=ON` at configure time pins the exact
+cuBLAS path into the binary.
+
+**Measured end-to-end latency (S=2 336x512, fast).** On the official
+interleaved `scripts/bench_latency.py --upstream-schedule --no-f32-accuracy`
+protocol (python3.12 / torch 2.13.0+cu130, rounds=3, repeats=5, warmup=2, both
+arms 10 adaptive passes) the C++ upstream-auto path is **182.4 ms** vs torch
+`LoopMapper` defaults (bf16/Triton) **188.6 ms** — **1.034x**
+(`benchmarks/results/bench_latency_cuda_f16_upstream.json`; clean GPU-free
+rerun, C++ rounds 182.4/182.5/182.5 ms, torch 190.3/188.6/189.7 ms), up from
+315.7 ms / 0.699x at the start of the kernel work. On the fixed 11-pass fast
+CLI the quick best-of-5 time dropped from 317.4 ms (old W8A16 resident
+evidence) to **198.7 ms**, bit-identical to the pre-optimization fast outputs.
+The speed
+stack adds F16 K/V production inside the fused QKV normalize+rope kernel
+(`LOOPMAP_NO_CUDA_F16_LINEAR`), raw-F16 GEMM output consumed in-register by
+the fused chain/GELU/QKV kernels with an explicit F32 cast fallback
+(`LOOPMAP_NO_CUDA_F16_RAW=1`), QKV bias fusion, the warp-per-token head_dim64
+QKV kernel (`LOOPMAP_QKV_WARP_OFF`), vectorized FC1 bias+GELU
+(`LOOPMAP_NO_GELU_VEC2`), fused attention scale+softmax
+(`LOOPMAP_NO_SM_FUSE`) and the bit-exact warp-chunked CUDA softmax
+(`LOOPMAP_NO_FAST_SOFTMAX`); the Vulkan exact dequant shader was vectorized
+(fixed-11 resident 451.9 -> 321.6 ms, bit-exact). Every CUDA lever has a
+same-binary OFF arm and is verified bit-exact on CUDA parity/fast. The native
+MMQ comparison arm remains available with `LOOPMAP_W8A16_MMQ=1`; the
+same-workload 11-pass accuracy vs
+the torch upstream default is in
+`benchmarks/results/accuracy_cuda_f16_upstream_11pass.json` (all six metrics
+inside the tightened `w8a16` + normalized gates, K_stop 11/11).
+
+**Accelerated global attention** (`loopmap/models/accelerated`): when the
+global token count exceeds `dense_token_threshold` (or the threshold is 0 / the
+preset is `sparse`), global inter-frame blocks run the host C++ ASAP3R-style
+sampled attention (`src/sparse_attn.cpp`): per-head query k-means (D² + Gumbel
+seeding, BF16-rounded assignment scores, 4 Lloyd iterations with 2/1 pass warm
+start), water-filling PPS threshold on a key subsample, exact-certain/tail
+measurement, region sizing with safety slots, 24-bit fixed-point systematic key
+sampling, Horvitz-Thompson / Hajek tail correction, and exact special-key +
+sampled patch-key attention with BF16 Q/K/V/probs/output rounding. The engine
+uses its own deterministic xoshiro RNG seeded per layer/rank
+(`seed + layer + 1009*rank`) rather than torch's Philox stream, so sampled
+masks differ from torch while the output stays inside the measured sparse gate
+floor; the warm-start centroids live in `LoopMapState` (state file v2,
+`LMAPST02`; v1 files remain readable). Multi-process `--num-gpus` resume now
+exchanges each rank's session through the SpComm variable-length blob channel
+on resume and gathers it back on state export, so sparse continuation is
+bit-exact across processes too. `test_sp_dist` covers dense multi-process
+parity, the v2 state-file round trip, and sparse resume with two ranks;
+`test_schedule_equivalence` covers sparse vs dense, sparse SP vs single, and
+single-process sparse resume; `scripts/e2e_schedule_gate.sh` is the end-to-end
+gate (`benchmarks/results/gate_schedule/`).
+
+**Adaptive stopping** now matches upstream's two-stage patch mean: the patch
+term is the mean of per-frame patch-token RMSEs (not the mean over all patch
+tokens), and SP ranks reduce per-frame sums divided by the global view count.
+
+**plain** (legacy raw path, selected on CPU by `auto` and explicitly with
+`--accelerate off --memory-efficient off --no-quantize-weights`): three graphs
+(ENCODE once, REFINE K times, DECODE on the passes that are decoded), each
+with its own context, pool and state buffer. The benchmark and gate scripts
+that measure the historical raw/tier arms pin these flags so their numbers
+stay reproducible against the older torch references.
+
+**memory-efficient** (`--memory-efficient on|offload|low_vram`, mirrors
 `loopmap/models/memory_efficient_inference.py`):
 
 | flag | meaning |
 |---|---|
-| `--memory-efficient` | chunked encode / fusion / frame blocks, two-phase global blocks (all K/V, then `chunk_tokens` queries at a time), register blocks whole |
+| `--memory-efficient VALUE` | chunked encode / fusion / frame blocks, two-phase global blocks (all K/V, then `chunk_tokens` queries at a time), register blocks whole; a bare flag is now rejected like upstream |
 | `--chunk-tokens n` | target rows per chunk (python `MIN_CHUNK_TOKENS` is 8192; smaller values are a stress test and log a warning) |
 | `--host-offload-above-patches n` | above n patches, x_0 / the latent / the dense taps live in host memory and move to the device one frame chunk at a time |
-| `--retained-outputs dense\|camera\|none` | which cached layers a step keeps: all four, only the final layer's camera/register rows, or none (no decode at all) |
+| `--retained-outputs auto\|dense\|camera\|none` | which cached layers a step keeps: `auto` (upstream endpoint/decode schedule), all four, only the final layer's camera/register rows, or none (no decode at all) |
 
 The whole inventory shares ONE gallocr: every graph is measured first
 (`ggml_gallocr_reserve_n_size`), the per-chunk maxima across the inventory are

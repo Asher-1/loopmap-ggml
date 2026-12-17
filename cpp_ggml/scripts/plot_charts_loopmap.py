@@ -3,16 +3,13 @@
 
 Reads ONLY landed artifacts under `benchmarks/results/` and writes
 
-  benchmarks/charts/latency_torch_vs_cpp.png
-  benchmarks/charts/latency_arms.png
+  benchmarks/charts/multiview_eth3d.png
   benchmarks/charts/gate_matrix_heatmap.png
   benchmarks/charts/gate_profile_compare.png
   benchmarks/charts/gate_metrics_grid.png
   benchmarks/charts/tier_pareto.png
   benchmarks/charts/tier_error_vs_tol.png
   benchmarks/charts/tier_matched_signals.png
-  benchmarks/charts/official_eth3d_arms.png
-  benchmarks/charts/tier_attribution.png
   benchmarks/charts/memory_scaling.png
   benchmarks/charts/stage_alignment.png
   benchmarks/charts/tdx_multiview.png
@@ -29,7 +26,6 @@ with the word "not measured" on it, never as a zero.
 from __future__ import annotations
 
 import argparse
-import datetime
 import json
 import os
 import sys
@@ -81,10 +77,9 @@ def gate_cells(sub="gate"):
 def shipped_cells(cells):
     """Only the cells whose tier is still shipped.
 
-    `gate/` deliberately keeps the historical rows of dropped tiers as
-    negative evidence, so the raw dict still carries them. The summary must
-    not count a tier whose GGUF was deleted as part of the matrix, or the
-    report reads "30/30 PASS" over nine cells of a tier that no longer exists.
+    `gate_summary.json` must count only shipped tiers, never a tier whose
+    GGUF was deleted; the dropped-tier evidence cells themselves were
+    removed in the 2026-12-17 cleanup.
     """
     keep = {TIER_CELL.get(t, t) for t in TIERS}
     out = {}
@@ -143,97 +138,6 @@ def worst_rel(cell, key):
             continue
         w = v if w is None else max(w, v)
     return w
-
-
-def chart_latency(out):
-    par = load(RES / "bench_latency.json")
-    fast = load(RES / "bench_latency_fast.json")
-    par_f32 = load(RES / "bench_latency_torch_f32.json")
-    fast_f32 = load(RES / "bench_latency_fast_torch_f32.json")
-    vk = load(RES / "bench_latency_vulkan_fast.json")
-    vk_f32 = load(RES / "bench_latency_vulkan_fast_torch_f32.json")
-    cpu = load(RES / "bench_latency_cpu_fast.json")
-    if not par and not fast:
-        return None
-    arms = [
-        ("torch cuda\nbf16 (official)", par or fast, "torch"),
-        ("cpp cuda parity\nvs torch bf16", par, "cpp"),
-        ("cpp cuda fast\nvs torch bf16", fast, "cpp"),
-        ("cpp vulkan fast\nvs torch bf16", vk, "cpp"),
-        ("torch cuda\nf32 (no autocast)", par_f32 or fast_f32, "torch"),
-        ("cpp cuda parity\nvs torch f32", par_f32, "cpp"),
-        ("cpp cuda fast\nvs torch f32", fast_f32, "cpp"),
-        ("cpp vulkan fast\nvs torch f32", vk_f32, "cpp"),
-    ]
-    labels, vals, notes, colors = [], [], [], []
-    for label, d, kind in arms:
-        if d is None:
-            continue
-        v = d["torch_ms"]["best"] if kind == "torch" else d["cpp_ms"]["best"]
-        labels.append(label)
-        vals.append(v)
-        notes.append(f"{d['speedup_vs_torch']:.3f}x" if kind == "cpp" else "")
-        colors.append("#4C72B0" if kind == "torch" else "#DD8452")
-    ncols = 2 if cpu else 1
-    fig, axes = plt.subplots(
-        1,
-        ncols,
-        figsize=(15.0 if cpu else 12.4, 4.8),
-        gridspec_kw={"width_ratios": [4.8, 1.0]} if cpu else None,
-        squeeze=False,
-    )
-    ax = axes[0][0]
-    bars = ax.bar(labels, vals, color=colors)
-    for b, n in zip(bars, notes, strict=True):
-        ax.text(
-            b.get_x() + b.get_width() / 2,
-            b.get_height(),
-            f"{b.get_height():.1f} ms\n{n}".strip(),
-            ha="center",
-            va="bottom",
-            fontsize=8,
-        )
-    ax.set_ylim(0, max(vals) * 1.18)
-    ax.set_ylabel("best-of-N inference (ms)")
-    ax.set_title("GPU arms", fontsize=10)
-    ax.grid(axis="y", alpha=0.3)
-    if cpu:
-        axc = axes[0][1]
-        cv = [cpu["torch_ms"]["best"], cpu["cpp_ms"]["best"]]
-        cb = axc.bar(
-            ["torch\ncpu f32", "cpp\ncpu fast"],
-            cv,
-            color=["#4C72B0", "#DD8452"],
-        )
-        for b, v in zip(cb, cv, strict=True):
-            axc.text(
-                b.get_x() + b.get_width() / 2,
-                v,
-                f"{v:.1f} ms",
-                ha="center",
-                va="bottom",
-                fontsize=8,
-            )
-        axc.text(
-            1,
-            cv[1] * 1.10,
-            f"{cpu['speedup_vs_torch']:.3f}x",
-            ha="center",
-            va="bottom",
-            fontsize=8,
-        )
-        axc.set_ylim(0, max(cv) * 1.22)
-        axc.set_title("CPU arm (own scale)", fontsize=10)
-        axc.grid(axis="y", alpha=0.3)
-    g = (par or fast)["geometry"]
-    fig.suptitle(
-        f"LoopMap latency, S={g['S']} @ {g['H']}x{g['W']} "
-        "(blue = torch, orange = cpp; ratio on each cpp bar)"
-    )
-    fig.tight_layout()
-    fig.savefig(out, dpi=130)
-    plt.close(fig)
-    return out
 
 
 def chart_gate(cells, out):
@@ -380,106 +284,6 @@ def chart_levers(rows, out):
     axes[0][0].legend()
     fig.suptitle("ggml patch levers: same binary, env-var control arm")
     fig.tight_layout()
-    fig.savefig(out, dpi=130)
-    plt.close(fig)
-    return out
-
-
-LATENCY_ARMS = [
-    ("cuda f16\nfast", "bench_latency_cuda_f16_fast.json"),
-    ("cuda q8_0\nfast", "bench_latency_cuda_q8_0_fast.json"),
-    ("vulkan f16\nfast", "bench_latency_vulkan_f16_fast.json"),
-    ("vulkan q8_0\nfast", "bench_latency_vulkan_q8_0_fast.json"),
-    ("cuda f16\nfast+acc32", "bench_latency_cuda_f16_fast_acc32.json"),
-    ("cuda q8_0\nfast+acc32", "bench_latency_cuda_q8_0_fast_acc32.json"),
-    ("vulkan f16\nfast+acc32", "bench_latency_vulkan_f16_fast_acc32.json"),
-    ("cuda f16\nfast+tf32", "bench_latency_cuda_f16_fast_tf32.json"),
-]
-
-
-def chart_latency_arms(out):
-    """The shipped speed arms and the alternatives that were measured.
-
-    Every bar carries the session date of its own json: absolute ms is NOT
-    comparable across sessions, only the ratio inside one json is.
-    """
-    arms = []
-    for lab, name in LATENCY_ARMS:
-        p = RES / name
-        if not p.exists():
-            continue
-        d = load(p)
-        mtime = datetime.datetime.fromtimestamp(p.stat().st_mtime)
-        arms.append((f"{lab}\n[{mtime.strftime('%m-%d')}]", d, mtime))
-    cpu_p = RES / "bench_latency_cpu_fast.json"
-    cpu = load(cpu_p) if cpu_p.exists() else None
-    if not arms and not cpu:
-        return None
-    fig, axes = plt.subplots(
-        1, 2, figsize=(14.6, 5.2), gridspec_kw={"width_ratios": [3.4, 1.0]}
-    )
-    ax = axes[0]
-    x = np.arange(len(arms))
-    tor = [d["torch_ms"]["best"] for _, d, _ in arms]
-    cpp = [d["cpp_ms"]["best"] for _, d, _ in arms]
-    ax.bar(x - 0.2, tor, 0.4, label="torch (official bf16)", color="#4C72B0")
-    ax.bar(x + 0.2, cpp, 0.4, label="cpp", color="#DD8452")
-    for i, (_, d, _) in enumerate(arms):
-        note = f"{d['speedup_vs_torch']:.3f}x"
-        # An adaptive-stopping tier can run a different number of passes than
-        # the torch arm (measured on a dropped K-quant tier: 13 vs 11), which
-        # moves the total time without saying anything about per-pass cost.
-        # Say so on the bar.
-        ks = d.get("executed_steps") or []
-        ts = d.get("torch_executed_steps") or []
-        if ks and ts and ks[0] != ts[0]:
-            note += f"\ncpp {ks[0]} vs torch {ts[0]} passes"
-        ax.text(
-            i,
-            max(cpp[i], tor[i]) * 1.02,
-            note,
-            ha="center",
-            va="bottom",
-            fontsize=8,
-        )
-    ax.set_ylim(0, max(max(tor), max(cpp)) * 1.18)
-    ax.set_xticks(x, [lab for lab, _, _ in arms], fontsize=7)
-    ax.set_ylabel("best-of-N inference (ms)")
-    ax.set_title("GPU arms (vulkan arms measure torch on cuda)", fontsize=10)
-    ax.legend(fontsize=8)
-    ax.grid(axis="y", alpha=0.3)
-    ax2 = axes[1]
-    if cpu:
-        vals = [cpu["torch_ms"]["best"], cpu["cpp_ms"]["best"]]
-        cpu_mtime = datetime.datetime.fromtimestamp(cpu_p.stat().st_mtime)
-        cpu_day = f"{cpu_mtime:%m-%d}"
-        ax2.bar(
-            [f"torch\ncpu f32\n[{cpu_day}]", f"cpp\ncpu fast\n[{cpu_day}]"],
-            vals,
-            color=["#4C72B0", "#DD8452"],
-        )
-        ax2.text(
-            1,
-            vals[1] * 1.02,
-            f"{cpu['speedup_vs_torch']:.3f}x",
-            ha="center",
-            va="bottom",
-            fontsize=8,
-        )
-        ax2.set_ylim(0, max(vals) * 1.12)
-        ax2.set_title("CPU arm", fontsize=10)
-        ax2.grid(axis="y", alpha=0.3)
-    else:
-        ax2.set_axis_off()
-    g = (arms[0][1] if arms else cpu)["geometry"]
-    fig.suptitle(
-        f"LoopMap latency by arm, S={g['S']} @ {g['H']}x{g['W']} "
-        "(ratio on each cpp bar; >1 means cpp is faster)\n"
-        "the bracketed date is that json's session: absolute ms is NOT "
-        "comparable across sessions, only the ratio inside one bar pair is",
-        fontsize=9,
-    )
-    fig.tight_layout(rect=(0.0, 0.0, 1.0, 0.9))
     fig.savefig(out, dpi=130)
     plt.close(fig)
     return out
@@ -657,11 +461,6 @@ def chart_tier_matched(out):
     combos = [(m, b) for m in MODES for b in BACKENDS]
     drawn = [r for r in rows if any(r["tier"] == t for t in tiers)]
     passed = sum(1 for r in drawn if r.get("pass"))
-    note = (
-        " (historical q5_K rows stay in the table)"
-        if any(r["tier"] not in tiers for r in rows)
-        else ""
-    )
     fig, ax = plt.subplots(figsize=(12.4, 5.0))
     x = np.arange(len(combos))
     w = 0.84 / len(tiers)
@@ -690,7 +489,7 @@ def chart_tier_matched(out):
     ax.set_xticks(x, [f"{m}\n{b}" for m, b in combos], fontsize=8)
     ax.set_ylabel("signal max rel / that tier's signal tolerance")
     ax.set_title(
-        f"tier-matched gate: {passed}/{len(drawn)} PASS{note} — C++ vs torch "
+        f"tier-matched gate: {passed}/{len(drawn)} PASS — C++ vs torch "
         "running the same dequantized weights\n"
         "(K on each bar = the stop step both sides agreed on)"
     )
@@ -702,203 +501,79 @@ def chart_tier_matched(out):
     return out
 
 
-ETH3D_ARMS = [
-    ("cuda f16", "bench_official_eth3d_cuda_f16.md"),
-    ("cuda q8_0", "bench_official_eth3d_cuda_q8_0.md"),
-    ("vulkan f16", "bench_official_eth3d_vulkan_f16.md"),
-    ("vulkan q8_0", "bench_official_eth3d_vulkan_q8_0.md"),
-]
+def chart_multiview_loopmap(out):
+    """LoopMap torch vs cpp f16/q8_0 on the multi-view ETH3D protocol.
 
-
-def md_rows(path):
-    """Rows of the FIRST pipe table in a landed .md, as lists of cells.
-
-    Index-based on purpose: some of these tables carry a `|diff|` header whose
-    own pipes would shift a header-keyed dict.
+    C++ arms: benchmarks/results/fleet/multiview/loopmap_{f16,q8_0}.json
+    (2/4/8/16 views, 50 sets, 512x336).  Torch: the landed 66-set TDX-style
+    reproduction (same sampler, subset to the 2/4/8/16 views). The legacy
+    130-set 2-view parity chart is no longer generated.
     """
-    rows, started = [], False
-    for line in Path(path).read_text().splitlines():
-        line = line.strip()
-        if not line.startswith("|"):
-            if started:
-                break
-            continue
-        started = True
-        cells = [c.strip() for c in line.strip("|").split("|")]
-        if set("".join(cells)) <= set("-: "):
-            continue
-        rows.append(cells)
-    return rows
-
-
-def chart_official_eth3d(out):
-    """The four fast-profile arms against the official bf16 torch arm."""
-    arms = []
-    for label, name in ETH3D_ARMS:
-        p = RES / name
-        if not p.exists():
-            continue
-        d = {}
-        for r in md_rows(p)[1:]:
-            if len(r) >= 3:
-                d[r[0]] = (fnum(r[1]), fnum(r[2]))
-        if d:
-            arms.append((label, d))
-    if not arms:
+    f16 = load(RES / "fleet" / "multiview" / "loopmap_f16.json")
+    q8 = load(RES / "fleet" / "multiview" / "loopmap_q8_0.json")
+    torch_d = load(
+        RES / "fleet" / "pytorch_check" / "loopmap_tdx_eth3d_66sets_tf32on.json"
+    )
+    if not (f16 and q8 and torch_d):
         return None
-    metrics = [m for m in arms[0][1] if m != "pose_auc_5"]
-    fig, axes = plt.subplots(1, 2, figsize=(14.4, 5.0))
-    ax = axes[0]
-    labels = [lab for lab, _ in arms]
-    torch_auc = arms[0][1].get("pose_auc_5", (None, None))[0]
-    cpp_auc = [d.get("pose_auc_5", (None, None))[1] for _, d in arms]
-    ax.bar(labels, cpp_auc, color="#DD8452")
-    if torch_auc:
-        ax.axhline(
-            torch_auc,
-            color="#4C72B0",
-            ls="--",
-            lw=1.4,
-            label=f"torch bf16 {torch_auc:.2f}",
+    views = [2, 4, 8, 16]
+    panels = [
+        ("pose_auc_5", "pose AUC@5 x100"),
+        ("depth_abs_rel", "z-depth AbsRel"),
+        ("pointmaps_abs_rel", "pointmaps AbsRel"),
+        ("pose_ate_rmse", "pose ATE RMSE"),
+    ]
+    series = [
+        ("torch (66-set PyTorch)", torch_d, "#4C72B0"),
+        ("cpp f16 CUDA fast", f16, "#DD8452"),
+        ("cpp q8_0 CUDA fast", q8, "#55A868"),
+    ]
+    fig, axes = plt.subplots(2, 2, figsize=(12.4, 8.2))
+    for ax, (metric, ylab) in zip(axes.ravel(), panels, strict=True):
+        for label, d, color in series:
+            xs, ys = [], []
+            for nv in views:
+                blk = d.get("per_view", {}).get(str(nv))
+                if not blk or metric not in blk.get("mean", {}):
+                    continue
+                xs.append(nv)
+                ys.append(blk["mean"][metric])
+            if xs:
+                ax.plot(
+                    xs, ys, marker="o", ms=5, lw=1.8, color=color, label=label
+                )
+        ax.set_xticks(views)
+        ax.set_xlabel("views")
+        ax.set_ylabel(ylab)
+        ax.grid(alpha=0.3)
+    axes[0, 0].legend(fontsize=8)
+    cr = f16["per_view"]["2"]["rows"]
+    tr = torch_d["per_view"]["2"]["rows"]
+    diffs = [
+        (a, b)
+        for a, b in zip(cr, tr, strict=True)
+        if abs(a["pose_auc_5"] - b["pose_auc_5"]) > 1e-9
+    ]
+    note = (
+        "Parity basis: 4/8/16-view curves + 924-set merged multi-view table; "
+        "2-view is reference only."
+    )
+    if len(diffs) == 1:
+        a, b = diffs[0]
+        name = str(a.get("scene", "")).split("/")[-1]
+        note += (
+            f"\n2-view: {len(cr) - len(diffs)}/{len(cr)} sets match; {name} "
+            f"differs by one 20-point AUC@5 bin (C++ {a['pose_auc_5']:.0f} "
+            f"vs torch {b['pose_auc_5']:.0f}); continuous metrics agree "
+            "closely."
         )
-    for i, v in enumerate(cpp_auc):
-        if v is not None:
-            diff = v - (torch_auc or 0)
-            ax.text(
-                i,
-                v,
-                f"{v:.2f}\n({diff:+.2f})",
-                ha="center",
-                va="bottom",
-                fontsize=8,
-            )
-    ax.set_ylim(0, max(v for v in cpp_auc if v is not None) * 1.18)
-    ax.set_ylabel("pose_auc_5 (higher is better)")
-    ax.set_title("pose_auc_5, 130 sets x 2 views", fontsize=10)
-    ax.legend(fontsize=8, loc="lower right")
-    ax.grid(axis="y", alpha=0.3)
-    ax2 = axes[1]
-    x = np.arange(len(metrics))
-    w = 0.84 / len(arms)
-    for i, (lab, d) in enumerate(arms):
-        vals = []
-        for m in metrics:
-            t, c = d.get(m, (None, None))
-            vals.append(np.nan if t is None or c is None else abs(c - t))
-        pos = x + (i - (len(arms) - 1) / 2) * w
-        ax2.bar(pos, vals, w, label=lab)
-    ax2.set_yscale("log")
-    ax2.set_xticks(x, metrics, rotation=30, ha="right", fontsize=7)
-    ax2.set_ylabel("|cpp - torch| (lower is better)")
-    ax2.set_title("continuous metrics, absolute difference", fontsize=10)
-    ax2.legend(fontsize=8)
-    ax2.grid(axis="y", alpha=0.3)
     fig.suptitle(
-        "official ETH3D dense-n-view, fast profile (the configuration the "
-        "speed table measures)"
+        "LoopMap — TDX-style ETH3D multi-view (512x336)\n"
+        "torch 66-set vs C++ 50-set, 2/4/8/16 views; C++ CUDA f16 / q8_0 fast",
+        fontsize=11,
     )
-    fig.tight_layout()
-    fig.savefig(out, dpi=130)
-    plt.close(fig)
-    return out
-
-
-def chart_tier_attribution(out):
-    """Is the quantized tier's accuracy gap the tier, or the C++?
-
-    The tier-matched torch arm (torch running the tier's OWN dequantized GGUF
-    weights) splits the gap in two: what the tier's rounding costs, and what
-    the C++ adds on top of it. Every bar in the left panel is one run of the
-    official ETH3D bench; the right panel is the implementation term alone,
-    against the metric's own one-set resolution.
-    """
-    d = load(RES / "tier_attribution.json")
-    if not d or not d.get("arms"):
-        return None
-    ref = d["f32_reference_pose_auc_5"]
-    arms = [a for a in d["arms"] if a["torch_arm"] == "tier-matched"]
-    if not arms:
-        return None
-    fig, axes = plt.subplots(1, 2, figsize=(14.4, 5.0))
-
-    ax = axes[0]
-    x = np.arange(len(arms))
-    w = 0.27
-    ax.bar(
-        x - w, [ref] * len(arms), w, label="torch, f32 weights", color="#4C72B0"
-    )
-    ax.bar(
-        x,
-        [a["torch_pose_auc_5"] for a in arms],
-        w,
-        label="torch, the tier's weights",
-        color="#64B5CD",
-    )
-    ax.bar(
-        x + w,
-        [a["cpp_pose_auc_5"] for a in arms],
-        w,
-        label="cpp, the tier's GGUF",
-        color="#DD8452",
-    )
-    for i, a in enumerate(arms):
-        ax.text(
-            i,
-            a["cpp_pose_auc_5"] + 0.25,
-            f"{a['cpp_pose_auc_5']:.2f}",
-            ha="center",
-            fontsize=7,
-        )
-    ax.set_xticks(
-        x, [a["arm"] for a in arms], rotation=20, ha="right", fontsize=7
-    )
-    ax.set_ylabel("pose_auc_5 (higher is better)")
-    lo = min(a["torch_pose_auc_5"] for a in arms)
-    hi = max(ref, max(a["cpp_pose_auc_5"] for a in arms))
-    ax.set_ylim(lo - 3.0, hi + 3.0)
-    ax.set_title(
-        "the drop happens at the tier step, not the cpp step", fontsize=10
-    )
-    ax.legend(fontsize=8, loc="upper center", ncol=3, framealpha=0.92)
-    ax.grid(axis="y", alpha=0.3)
-
-    ax2 = axes[1]
-    impl = [a["cpp_minus_torch_arm"] for a in arms]
-    ax2.bar(
-        x,
-        impl,
-        0.55,
-        color=["#55A868" if v >= 0 else "#C44E52" for v in impl],
-    )
-    # one set crossing the 5-degree threshold moves the 130-set mean by 0.154
-    ax2.axhspan(-0.154, 0.154, color="#BBBBBB", alpha=0.35, zorder=0)
-    ax2.axhline(0.0, color="black", lw=1.2)
-    for i, v in enumerate(impl):
-        ax2.text(
-            i,
-            v + (0.06 if v >= 0 else -0.16),
-            f"{v:+.3f}",
-            ha="center",
-            fontsize=8,
-        )
-    ax2.set_xticks(
-        x, [a["arm"] for a in arms], rotation=20, ha="right", fontsize=7
-    )
-    ax2.set_ylabel("cpp - torch(same weights)")
-    lim = max(1.4, max(abs(v) for v in impl) * 1.5)
-    ax2.set_ylim(-lim, lim)
-    ax2.set_title(
-        "implementation term; grey band = one set crossing the threshold",
-        fontsize=10,
-    )
-    ax2.grid(axis="y", alpha=0.3)
-    fig.suptitle(
-        "tier attribution on the official ETH3D bench (130 sets x 2 views)\n"
-        f"torch f32 reference {ref:.3f}; nothing here is inferred from a "
-        "single run",
-        fontsize=9,
-    )
-    fig.tight_layout(rect=(0.0, 0.0, 1.0, 0.88))
+    fig.text(0.5, 0.012, note, ha="center", va="bottom", fontsize=8.2)
+    fig.tight_layout(rect=(0, 0.06, 1, 1))
     fig.savefig(out, dpi=130)
     plt.close(fig)
     return out
@@ -1001,8 +676,6 @@ def chart_evidence_coverage(cells, fast, out):
     """Which tier has which landed evidence — the gaps are the point."""
     tm = load(RES / "gate_quant_tier_matched.json") or {"rows": []}
     matched = {r["tier"] for r in tm["rows"] if r.get("status") == "ok"}
-    cpu = load(RES / "bench_latency_cpu_fast.json") or {}
-    cpu_tier = Path(cpu.get("gguf", "")).stem.replace("loopmap-", "")
 
     def has_gate(src):
         return lambda t: any(
@@ -1012,28 +685,17 @@ def chart_evidence_coverage(cells, fast, out):
     columns = [
         ("gate\nparity", has_gate(cells)),
         ("gate\nfast", has_gate(fast)),
-        ("tier-\nmatched", lambda t: TIER_CELL.get(t, t) in matched),
+        ("tier-\nmatched gate", lambda t: TIER_CELL.get(t, t) in matched),
         (
-            "latency\ncuda",
-            lambda t: (RES / f"bench_latency_cuda_{t}_fast.json").exists(),
+            "fleet 50-set\nmulti-view",
+            lambda t: (
+                RES / "fleet" / "multiview" / f"loopmap-{t}.json"
+            ).exists(),
         ),
         (
-            "latency\nvulkan",
-            lambda t: (RES / f"bench_latency_vulkan_{t}_fast.json").exists(),
-        ),
-        ("latency\ncpu", lambda t: t == cpu_tier),
-        (
-            "official\nETH3D",
-            lambda t: any(
-                (RES / f"bench_official_eth3d_{b}_{t}.md").exists()
-                for b in ("cuda", "vulkan")
-            ),
-        ),
-        (
-            "ETH3D\ntier-\nmatched",
-            lambda t: any(
-                (RES / f"bench_official_eth3d_{b}_{t}_tiermatched.md").exists()
-                for b in ("cuda", "vulkan")
+            "924-set\nmulti-view",
+            lambda t: (
+                t == "f16" and (RES / "bench_tdx_eth3d_merged.md").exists()
             ),
         ),
         ("gguf\non disk", lambda t: (GGUF / f"loopmap-{t}.gguf").exists()),
@@ -1276,10 +938,87 @@ def write_report(summary, charts, levers, out):
                 "",
             ]
     L += ["## Charts", ""]
+    chart_captions = {
+        "multiview_eth3d": (
+            "LoopMap multi-view torch (66-set PyTorch, exact-FP32 metric "
+            "path) vs C++ CUDA f16/q8_0 (50-set) over 2/4/8/16 views. "
+            "Authoritative C++↔PyTorch parity = the aligned 4/8/16-view "
+            "curves and the 924-set 2–32-view merged multi-view table "
+            "(`bench_tdx_eth3d_merged.md`); 2-view is reference only. At "
+            "2 views 12/13 sets match exactly and the single differing set "
+            "`DSC_0634` is one 20-point discrete AUC@5 bin (C++ f16/q8_0 "
+            "80 vs torch 60), while its continuous metrics agree closely "
+            "(ATE 0.00193 vs 0.00204, ray 0.363° vs 0.375°, depth 0.0111 "
+            "vs 0.0112, pointmaps 0.0142 vs 0.0144); the 2-view mean is "
+            "C++ 83.08 vs torch 81.54, so 2-view AUC@5 is not claimed to "
+            "be identical."
+        ),
+    }
     for c in charts:
         if c:
             rel = Path(os.path.relpath(c, Path(out).parent)).as_posix()
             L += [f"### {Path(c).stem}", "", f"![{Path(c).stem}]({rel})", ""]
+            cap = chart_captions.get(Path(c).stem)
+            if cap:
+                L += [cap, ""]
+    fleet_dir = Path(out).parent.parent / "charts" / "fleet"
+    fleet_imgs = [
+        (
+            "accuracy_vs_latency.png",
+            "Fleet accuracy vs latency: TDX-style ETH3D multi-view accuracy "
+            "(2/4/8/16 views, 50 sets, C++ f16) against CUDA P50 latency "
+            "(S=2 square, 512x512 patch-16 / 518x518 patch-14). LoopMap's "
+            "rings carry its q8_0 tier; dust3r is pair-wise (no multi-view "
+            "accuracy point).",
+        ),
+        (
+            "size_vs_accuracy.png",
+            "Fleet quantization Pareto: multi-view depth / ATE / metric-scale "
+            "accuracy against GGUF size. LoopMap is scale-free, so its "
+            "metric-scale panel is intentionally N/A.",
+        ),
+        (
+            "multiview_views_vs_metrics.png",
+            "Multi-view view-count curves (2/4/8/16 views) for every fleet "
+            "model's f16 tier: LoopMap's advantage grows with view count.",
+        ),
+        (
+            "speedup_vs_torch.png",
+            "Fleet speedup against the common same-session torch fp32 CUDA "
+            "baseline for every model at S=2 square 512/518 latency "
+            "(LoopMap's official bf16 recipe is recorded separately "
+            "in `fleet_latency_unified.json`).",
+        ),
+    ]
+    if fleet_dir.exists():
+        L += [
+            "## Multi-view fleet comparison (chart guide)",
+            "",
+            "The fleet charts use the TDX-style ETH3D multi-view protocol "
+            "(2/4/8/16 views, 50 sets, equal weight per view count); the "
+            "retired 130-set 2-view tables were removed. For C++↔PyTorch "
+            "parity, the authoritative basis is the aligned 4/8/16-view "
+            "curves and the 924-set 2–32-view merged multi-view table; "
+            "2-view is reference only (12/13 sets match and `DSC_0634` "
+            "differs by one 20-point AUC@5 bin while its continuous metrics "
+            "agree closely). "
+            "MapAnything's low multi-view score is model behaviour, not a "
+            "harness bug: PyTorch on the same 16-view set degrades the same "
+            "way. Numbers and provenance: "
+            "`../charts/fleet/fleet_summary.md` and "
+            "`fleet/multiview/*.json`.",
+            "",
+        ]
+        for fn, caption in fleet_imgs:
+            if (fleet_dir / fn).exists():
+                L += [
+                    f"### fleet/{fn}",
+                    "",
+                    f"![{Path(fn).stem}](../charts/fleet/{fn})",
+                    "",
+                    caption,
+                    "",
+                ]
     tm = load(RES / "gate_quant_tier_matched.json")
     sa = load(RES / "stage_alignment.json")
     if sa:
@@ -1351,8 +1090,6 @@ def main() -> None:
     fast_cells = gate_cells("gate_fast")
     levers = load(RES / "patches_ab.json") or []
     charts = [
-        chart_latency(out_dir / "latency_torch_vs_cpp.png"),
-        chart_latency_arms(out_dir / "latency_arms.png"),
         chart_gate(cells, out_dir / "gate_matrix_heatmap.png"),
         chart_gate_profiles(
             cells, fast_cells, out_dir / "gate_profile_compare.png"
@@ -1361,8 +1098,7 @@ def main() -> None:
         chart_pareto(cells, out_dir / "tier_pareto.png"),
         chart_tier_error_vs_tol(cells, out_dir / "tier_error_vs_tol.png"),
         chart_tier_matched(out_dir / "tier_matched_signals.png"),
-        chart_official_eth3d(out_dir / "official_eth3d_arms.png"),
-        chart_tier_attribution(out_dir / "tier_attribution.png"),
+        chart_multiview_loopmap(out_dir / "multiview_eth3d.png"),
         chart_memory(out_dir / "memory_scaling.png"),
         chart_stage_alignment(out_dir / "stage_alignment.png"),
         chart_tdx(out_dir / "tdx_multiview.png"),

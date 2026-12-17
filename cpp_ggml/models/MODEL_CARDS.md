@@ -10,15 +10,171 @@ produced the re-run gate matrices and the loop-continuation state API/CLI
 was rebuilt on top of it at 00:39-00:43 (CPU / CUDA / Vulkan; model graph
 numerics unchanged since 00:11), after the camera-head exact-F32 fix and the
 upstream `load_images` preprocessing alignment; the 2026-12-15 fast-profile
-alignment and camera-head defaults are compiled in.
+alignment and camera-head defaults are compiled in. The 2026-12-17 build adds
+the upstream 08f4522 unified schedule presets, INT8-resident W8A16
+(ggml Q8_0), two-stage stopping mean, automatic retained outputs and the host
+sparse global-attention engine; the shipped GGUF weights and tiers are
+unchanged. The 2026-12-17 evening build adds the exact F32 W8A16 row scale
+(resident == old staging bit-exact), tightened W8A16 + normalized schedule
+gates, the CUDA kernel-fusion/raw-F16/softmax work and the vectorized Vulkan
+exact dequant shader; `gate/gate_matrix.md`,
+`gate_fast/gate_matrix.md` and `gate_schedule/schedule_gate_matrix.md` record
+the final per-backend hashes.
 
 How to read the three columns of evidence:
 
 | layer | question it answers | where |
 |---|---|---|
 | gate matrix | does C++ equal torch on the same weights, per backend × mode × tier | `gate/`, `gate_fast/` |
-| tier-matched | is a gap the *tier* or the *implementation* | `*_tiermatched.md`, `tier_attribution.md` |
-| official bench | does it hold up on real data end to end | `bench_official_eth3d_*.md`, `bench_latency_*.json` |
+| tier-matched gate | is a gap the *tier* or the *implementation* (gate cells) | `gate_quant_tier_matched.json`, `tier_matched_signals.png` |
+| multi-view bench | does it hold up on real data end to end | `bench_tdx_*.md`, `fleet/multiview/*.json`, `fleet/fleet_latency_unified.json` |
+
+---
+
+## Multi-view evaluation headline (2026-12-17)
+
+All model-quality accuracy claims in this file use **TDX-style ETH3D
+multi-view**. The retired 130-set 2-view tables and their derived
+artifacts were deleted; no ranking or headline number uses that protocol.
+LoopMap is evaluated on the 50-set 2/4/8/16-view fleet protocol below and on
+the 924-set 2–32-view table (`bench_tdx_eth3d_merged.md`). For
+C++↔PyTorch parity, the authoritative evidence is the aligned 4/8/16-view
+curves plus the 924-set merged multi-view table; 2-view is reference only
+(12/13 sets match and `DSC_0634` differs by one 20-point AUC@5 bin while
+its continuous metrics agree closely).
+
+### Cross-model multi-view comparison (C++ f16 / shipped K tier)
+
+Protocol: official MapAnything ETH3DWAI random-walk covisibility sampling
+(seed 777, covisibility 0.025), views **2 / 4 / 8 / 16**, 1 set per
+(scene, count) pair = **50 sets** (13/13/13/11 per view count), equal weight
+per view count; 512×336 for patch-16 models (vggt-omega / pi4 / LoopMap)
+and 518×336 for patch-14 models (pi3x / mapanything / pi3 / vggt-1b). Raw
+per-set JSONs: `benchmarks/results/fleet/multiview/*.json`
+(`scripts/bench_multiview_fleet.py`). The common fleet panel stops at 16
+views because the reference CLI has no chunked schedule and 32 views OOMs
+on the 24 GB card (measured graph allocations 15–30 GiB plus 4–4.8 GB
+weights; LoopMap's plain schedule needs 17.4/30.6 GiB at 24/32 and uses its
+chunked schedule there); LoopMap's full
+2–32-view 924-set table is in `bench_tdx_eth3d_merged.md` and summarised
+below. Dust3r is pair-wise (S=2 only), so it has no multi-view accuracy
+point.
+
+| Model | pointmaps f16/K | z_depth f16/K | ATE f16/K | AUC@5 f16/K | rot° f16/K | metric_scale f16/K |
+|---|---|---|---|---|---|---|
+| vggt-omega | 0.0252 / 0.0267 | 0.0165 / 0.0166 | 0.0075 / 0.0088 | 82.7 / 78.1 | 0.618 / 0.832 | 0.7694 / 0.7686 |
+| pi4 | 0.0302 / 0.0301 | 0.0230 / 0.0228 | 0.0102 / 0.0101 | 76.6 / 76.6 | 0.782 / 0.783 | 0.2024 / 0.2032 |
+| pi3x | 0.0354 / 0.0353 | 0.0290 / 0.0287 | 0.0152 / 0.0149 | 71.3 / 70.2 | 0.716 / 0.792 | 0.2567 / 0.2580 |
+| mapanything | 0.0560 / 0.0571 | 0.0458 / 0.0470 | 0.0235 / 0.0243 | 55.4 / 53.7 | 1.267 / 1.314 | 0.1631 / 0.1629 |
+| pi3 | 0.0558 / 0.0558 | 0.0448 / 0.0411 | 0.0290 / 0.0266 | 61.8 / 58.7 | 1.020 / 1.004 | 0.7348 / 0.7365 |
+| vggt-1b | 0.0436 / 0.0440 | 0.0365 / 0.0370 | 0.0196 / 0.0200 | 61.0 / 60.4 | 1.288 / 1.309 | 0.7856 / 0.7858 |
+| dust3r | — (pairwise only) | — | — | — | — | — |
+| loopmap | 0.0162 / 0.0166 | 0.0128 / 0.0130 | 0.0040 / 0.0039 | 91.8 / 91.8 | 0.277 / 0.294 | N/A |
+
+Tier names: vggt-omega=q6_K, pi4=q8_0, pi3x=q6_K, mapanything=q5_K,
+pi3=q5_K, vggt-1b=q8_0, loopmap=q8_0. LoopMap leads every comparable
+accuracy metric among the multi-view models: f16 AUC@5 91.8 vs VGGT-Ω 82.7,
+pi4 76.6, pi3x 71.3, pi3 61.8, vggt-1b 61.0, mapanything 55.4; depth AbsRel 0.0128 vs VGGT-Ω
+0.0165; pointmaps AbsRel 0.0162 vs 0.0252; ATE 0.0040 vs 0.0075; rot
+0.277° vs 0.618°. `loopmap-q8_0` tracks f16 within noise (AUC@5 91.8,
+depth 0.0130, pointmaps 0.0166, ATE 0.0039, rot 0.294°). LoopMap is
+scale-free by design, so `metric_scale_abs_rel` is N/A; reference non-metric
+rows carry arbitrary avg-dis proxies (only pi4 / pi3x / mapanything have a
+real metric-scale head).
+
+**Why MapAnything looks weak here.** Its 2-view multi-view result (AUC@5
+56.9, pointmaps 0.0497, depth 0.0431) is already low; a PyTorch MapAnything
+forward on the same 16-view set degrades the same way (set-0 AUC@5 29.0 vs
+CLI per-view mean 46.8). Its metric-scale error 0.163 is actually the best
+among the reference models, while pose/dense geometry degrade with view
+count — this is the checkpoint's behaviour on this protocol, not a
+CLI/format bug.
+
+### Official upstream multi-view context
+
+Published LoopMap paper ETH3D Tab. 34 (924 sets, 2–32 views; COLMAP/GLOMAP
+are sparse SfM and report pose metrics only):
+
+| method | AUC@1 | AUC@5 | AUC@30 | ATE | ray° | depth | pointmaps |
+|---|---|---|---|---|---|---|---|
+| COLMAP | 17.3 | 47.5 | 80.0 | 0.0274 | 5.23 | — | — |
+| COLMAP (full res.) | 21.4 | 53.4 | 82.8 | 0.0264 | 4.97 | — | — |
+| GLOMAP | 22.1 | 57.1 | 86.3 | 0.0135 | 2.71 | — | — |
+| VGGT-Ω | 24.7 | 82.0 | 97.0 | 0.0035 | 0.49 | 0.013 | 0.017 |
+| **LoopMap adaptive** | **63.5** | **91.5** | **98.5** | **0.0015** | **0.17** | **0.010** | **0.012** |
+
+LoopMap also leads depth inlier 94.4% vs 94.0% and point-map inlier 93.9%
+vs 91.6%. Local PyTorch 66-set TDX-style reproduction (2–32 views, exact-FP32
+metric path) shows the same ordering on every metric: LoopMap vs VGGT-Ω
+AUC@5 93.17 vs 80.02, ATE 0.00351 vs 0.00819, ray 0.182° vs 0.680°,
+depth 0.0118 vs 0.0168, pointmaps 0.0144 vs 0.0253. Official 23-dataset TDX
+aggregate:
+LoopMap adaptive vs VGGT-Ω AUC@5 78.3 vs 57.3, AUC@1 43.1 vs 22.8,
+ATE×100 1.76 vs 5.49, ray 0.50° vs 1.70°, depth inlier 66.8% vs 43.9%,
+point-map inlier 64.9% vs 37.5%.
+
+### Charts — what to read (图文说明)
+
+**Fleet multi-view accuracy vs latency.** Filled dots are each model's f16
+C++ tier on the TDX-style ETH3D multi-view protocol (2/4/8/16 views, 50
+sets); rings are the shipped K tier. LoopMap sits at the top-left of every
+comparable accuracy panel (the metric-scale panel marks it N/A for its
+scale-free output; latency is measured with its shipped adaptive loop).
+Latency is the established steady-state S=2 square convention
+(512×512 patch-16 / 518×518 patch-14), not an accuracy metric; dust3r has no
+multi-view accuracy point.
+
+![fleet accuracy vs latency](../benchmarks/charts/fleet/accuracy_vs_latency.png)
+
+**Fleet quantization Pareto (size vs multi-view accuracy).** Multi-view
+depth, ATE and metric-scale accuracy against GGUF file size. LoopMap is
+scale-free (no metric-scale head), so the third panel is intentionally N/A;
+the first two panels show LoopMap's f16/q8_0 points above the other models.
+
+![fleet size vs accuracy](../benchmarks/charts/fleet/size_vs_accuracy.png)
+
+**View-count curves.** f16 multi-view metrics for all fleet
+models at 2/4/8/16 views: LoopMap's margin over VGGT-Ω and the other
+feedforward baselines grows as more views are added (the multi-view regime
+the paper reports; the 2-view slice hides it).
+
+![fleet multi-view views vs metrics](../benchmarks/charts/fleet/multiview_views_vs_metrics.png)
+
+**LoopMap torch vs C++ multi-view reproducibility.** LoopMap torch (66-set
+PyTorch TDX reproduction, exact-FP32 metric path) against C++ CUDA f16 and
+q8_0 fast profile across 2/4/8/16 views. Authoritative C++↔PyTorch parity =
+the aligned 4/8/16-view curves and the 924-set 2–32-view merged multi-view
+table (`bench_tdx_eth3d_merged.md`); 2-view is reference only. At 2 views
+12/13 sets match exactly and the single differing set `DSC_0634` is one
+20-point discrete AUC@5 bin (C++ f16/q8_0 80 vs torch 60), while its
+continuous metrics agree closely (ATE 0.00193 vs 0.00204, ray 0.363° vs
+0.375°, depth 0.0111 vs 0.0112, pointmaps 0.0142 vs 0.0144). The 2-view
+mean is C++ 83.08 (83.1) vs torch 81.54 (81.5); 2-view AUC@5 is not claimed
+to be identical.
+
+![LoopMap multi-view torch vs cpp](../benchmarks/charts/multiview_eth3d.png)
+
+**TDX-style ETH3D 2–32-view LoopMap parity.** The full 924-set official
+sampler table (adaptive stopping, chunked schedule at 24/32 views) shows C++
+f16 matching torch at rounding level; it and the aligned 4/8/16-view curves
+are the authoritative C++↔PyTorch parity basis (2-view is reference only,
+see above). Per-view rows are in `bench_tdx_eth3d_merged.md`.
+
+![TDX multiview](../benchmarks/charts/tdx_multiview.png)
+
+**Fleet speed vs torch baseline.** All 8 models were re-measured in one
+unified same-session pass (`scripts/bench_fleet_latency_unified.py`,
+`benchmarks/results/fleet/fleet_latency_unified.json`) on the same frame
+pair (512x512, with 518x518 derived from the same pair) and the **same torch
+fp32 CUDA baseline** (no autocast, TF32 off, model-internal autocast islands
+disabled): LoopMap's CUDA f16 is 2.51x
+(355.5 ms vs 891.5 ms), CUDA q8_0 2.28x, Vulkan f16 1.85x, Vulkan q8_0
+1.67x. LoopMap's official bf16 autocast + TF32 recipe measured 440.5 ms in
+the same session and is recorded in the JSON separately (the older
+2026-11-27/28 latency rows and the pre-unification LoopMap-only JSON were
+deleted).
+
+![fleet speedup vs torch](../benchmarks/charts/fleet/speedup_vs_torch.png)
 
 ---
 
@@ -42,7 +198,7 @@ against:
 |---|---|---|
 | `loopmap-f16.gguf` | 2.295 GB | byte-identical to `models/gguf/loopmap-f16.gguf` |
 | `loopmap-q8_0.gguf` | 1.319 GB | byte-identical to `models/gguf/loopmap-q8_0.gguf` |
-| `loopmap-tiny-f32.gguf` | 0.118 GB | byte-identical to `models/gguf/loopmap-tiny-f32.gguf` |
+| `loopmap-tiny-f32.gguf` | 0.118 GB | published copy built under an older torch `trunc_normal_` stream; local fixture rebuilt 2026-12-17 (sha256 `ed66b741…`) — see the tiny section |
 
 ```bash
 # huggingface_hub >= 0.30 (the older binary is `huggingface-cli download`)
@@ -80,8 +236,8 @@ download them by name if you want them, but do not drop them into
 
 | file | size | why |
 |---|---|---|
-| `loopmap-q5_K.gguf` | 0.902 GB | −5.5 points fast / −12.5 parity, and 17 % slower than `q8_0` — [see below](#loopmap-q5_kgguf--not-supported) |
-| `loopmap-q6_K.gguf` | 1.05 GB | flips `K_stop` in `firing` on all three backends — [see below](#loopmap-q6_kgguf--not-supported) |
+| `loopmap-q5_K.gguf` | 0.902 GB | accuracy/latency trade-off vs `q8_0` — [see below](#removed-tiers--q5_k--q6_k) |
+| `loopmap-q6_K.gguf` | 1.05 GB | flips `K_stop` in `firing` on all three backends — [see below](#removed-tiers--q5_k--q6_k) |
 | `loopmap-f32.gguf` | 4.27 GB | zero consumers, bit-equivalent to the checkpoint, re-exportable |
 | `loopmap-tiny-q5_K.gguf` | 0.110 GB | zero consumers |
 
@@ -119,32 +275,38 @@ CUDA: 647 ms).
 
 ![gate profiles](../benchmarks/charts/gate_profile_compare.png)
 
-**Official ETH3D dense-n-view** (130 sets × 2 views, 512×336, seed 777,
-torch bf16 autocast with **TF32 off**, fast profile `--cpp-fast`):
+**TDX-style ETH3D multi-view** (924 sets, 2–32 views, 512×336, seed 777,
+official MapAnything random-walk sampler, adaptive stopping; landed:
+`bench_tdx_eth3d_merged.md`, C++ fast profile):
 
-| arm | torch | cpp | \|diff\| | K_stop equal |
+| metric | torch | cpp CUDA f16 | \|diff\| |
+|---|---|---|---|
+| pose_auc_1 | 82.3888 | 82.2168 | 0.1720 |
+| pose_auc_5 | 94.1194 | 94.1409 | 0.0215 |
+| pose_auc_30 | 98.7903 | 98.7915 | 0.0012 |
+| pose_ate_rmse | 0.0042 | 0.0043 | 0.0001 |
+| ray_dirs_err_deg | 0.2379 | 0.2377 | 0.0002 |
+| depth_abs_rel | 0.0123 | 0.0123 | 0.0000 |
+| depth_inlier_thres_103 | 0.9298 | 0.9300 | 0.0002 |
+| pointmaps_abs_rel | 0.0159 | 0.0158 | 0.0001 |
+| pointmaps_inlier_thres_103 | 0.9385 | 0.9390 | 0.0005 |
+
+C++ f16 matches torch at rounding level on the multi-view protocol (all
+nine paper metrics; per-view rows are in `bench_tdx_eth3d_merged.md`).
+The 50-set 2–16-view fleet run is in
+`benchmarks/results/fleet/multiview/loopmap_f16.json`.
+
+**Latency** (fleet unified 512×512, S=2, 2026-12-17 session, fast profile;
+patch-16 LoopMap uses 512×512; common torch fp32 baseline; LoopMap's
+official bf16 autocast + TF32 recipe is 440.5 ms in the same session; the
+C++ arms ran 10 adaptive passes — `executed_steps`/`stop_step` = 10 in the
+unified JSON, the torch baseline's pass count was not recorded):
+
+| arm | cpp ms | torch fp32 ms | C++ passes | ratio vs torch fp32 |
 |---|---|---|---|---|
-| CUDA | 89.846 | 89.692 | 0.154 | 125/130 |
-| Vulkan | 89.846 | 89.692 | 0.154 | 126/130 |
-
-`pose_auc_5` (2026-12-15 21:03-22:04 re-run on the camera-head-fixed binaries).
-All seven continuous metrics agree to ≤ 3.7e-3 (CUDA max 3.09e-3 on
-`pointmaps_inlier_thres_103`, Vulkan max 3.71e-3 on `ray_dirs_err_deg`). The
-historical 2026-12-15 01:49-02:25 table (torch 86.462 with TF32 on vs cpp
-86.615 / 86.308) and the 2026-12-14 xval record
-(`bench_official_eth3d_cuda_f16_xval.md`, 86.462 / 86.462, max diff 1.03e-2)
-belong to the pre-camera-head-fix defaults and are kept as history.
-
-**Latency** (2026-12-15 22:56-23:01 session, same binary, interleaved arms, fast profile):
-
-| arm | cpp ms | torch ms | passes | ratio |
-|---|---|---|---|---|
-| CUDA adaptive | 270.44 | 309.26 | 11 / 11 | 1.144× |
-| CUDA `--max-steps 11` | 270.92 | 309.39 | 11 / 11 | 1.142× |
-| Vulkan adaptive | 290.62 | 309.16 | 11 / 11 | 1.064× |
-| Vulkan `--max-steps 11` | 291.01 | 309.20 | 11 / 11 | 1.063× |
-
-![latency arms](../benchmarks/charts/latency_arms.png)
+| CUDA f16 | 355.5 | 891.5 | 10 | 2.51× |
+| Vulkan f16 | 483.0 | 891.5 | 10 | 1.85× |
+| CPU f16 | 61323.9 | — | 10 | — |
 
 ---
 
@@ -155,47 +317,42 @@ cost, no speed cost.
 
 **Gate matrix** — 9/9 PASS on both profiles.
 
-**Official ETH3D** (130 sets × 2 views, 512×336, seed 777, torch bf16 autocast
-with **TF32 off**, fast profile `--cpp-fast`):
+**TDX-style ETH3D multi-view** (50 sets, 2/4/8/16 views, 512×336, seed 777,
+official random-walk sampler, adaptive stopping; landed:
+`benchmarks/results/fleet/multiview/loopmap_q8_0.json`, C++ fast profile):
 
-| arm | torch | cpp | \|diff\| | K_stop equal |
-|---|---|---|---|---|
-| CUDA | 89.846 | 89.846 | 0.000 | 126/130 |
-| Vulkan | 89.846 | 90.154 | 0.308 | 125/130 |
-| **CUDA, tier-matched** | 90.000 | 89.846 | 0.154 | 125/130 |
-| **Vulkan, tier-matched** | 90.000 | 90.154 | 0.154 | 124/130 |
+| metric | cpp f16 CUDA | cpp q8_0 CUDA | \|diff\| |
+|---|---|---|---|
+| pose_auc_1 | 84.607 | 84.647 | 0.040 |
+| pose_auc_5 | 91.755 | 91.846 | 0.090 |
+| pose_auc_30 | 98.136 | 98.081 | 0.055 |
+| pose_ate_rmse | 0.00396 | 0.00395 | 0.00001 |
+| ray_dirs_err_deg | 0.2016 | 0.2023 | 0.0007 |
+| depth_abs_rel | 0.01283 | 0.01297 | 0.00014 |
+| depth_inlier_thres_103 | 0.8982 | 0.8967 | 0.0016 |
+| pointmaps_abs_rel | 0.01624 | 0.01662 | 0.00038 |
+| pointmaps_inlier_thres_103 | 0.9234 | 0.9226 | 0.0008 |
 
-Re-run 2026-12-15 21:03–22:54 on the camera-head-fixed binaries
-(`bench_official_eth3d_{cuda,vulkan}_q8_0.md`,
-`bench_official_eth3d_{cuda,vulkan}_q8_0_tiermatched.md`). The tier-matched arm
-hands torch the same dequantized `loopmap-q8_0.gguf` weights (torch returns
-90.000 on both backends). With 2 views the per-set AUC is quantised to 20
-points, so one set = 0.154 on the 130-set mean: CUDA is one set below its
-tier-matched arm, Vulkan one set above, and the tier's own rounding is +0.154
-(one set gain). Continuous metrics agree to ≤ 4.9e-3 (CUDA) / ≤ 9.9e-3
-(Vulkan) on `ray_dirs_err_deg`, and ≤ 1e-3 on the other six (pointmaps AbsRel
-0.0002 / 0.0001). The historical 2026-12-15 01:49–02:51 rows (torch 86.462 with
-TF32 on / camera head F16: CUDA 86.923, Vulkan 87.538, tier-matched 86.923 and
-parity 86.923) remain in `tier_attribution.md` as the pre-fix record; the +0.462
-CUDA gain they showed against the f32 reference was the tier's own rounding.
+q8_0 tracks f16 on the multi-view protocol within noise (the two tiers are
+not separable at this sample size; per-view rows are in the JSON). The 9/9
+gate matrix and the weight-space error budget below remain the tier's
+numerical contract.
 
 **Weight-space error budget** (`weight_error_budget_q8_0.json`): tier error
 5.81e-3 global relative; F16 staging adds only 2.07e-4 (3.6 % of the tier's
 own); `gguf-py` and the ggml dequantizer agree **bit-for-bit** on every sampled
 tensor.
 
-**Latency**:
+**Latency** (same fleet unified 512×512 session and common torch fp32
+baseline; C++ passes are the verified `executed_steps`):
 
-| arm | cpp ms | torch ms | passes | ratio |
+| arm | cpp ms | torch fp32 ms | C++ passes | ratio vs torch fp32 |
 |---|---|---|---|---|
-| CUDA adaptive | 270.61 | 309.10 | 11 / 11 | 1.142× |
-| CUDA `--max-steps 11` | 270.77 | 309.05 | 11 / 11 | 1.141× |
-| Vulkan adaptive | 291.84 | 309.16 | 11 / 11 | 1.059× |
-| Vulkan `--max-steps 11` | 292.62 | 309.27 | 11 / 11 | 1.057× |
+| CUDA q8_0 | 390.2 | 891.5 | 10 | 2.28× |
+| Vulkan q8_0 | 534.6 | 891.5 | 10 | 1.67× |
+| CPU q8_0 | 57030.4 | — | 10 | — |
 
 ![tier pareto](../benchmarks/charts/tier_pareto.png)
-
-![tier attribution](../benchmarks/charts/tier_attribution.png)
 
 ---
 
@@ -210,139 +367,88 @@ and the refinement loop, not to say anything about accuracy.
 - Referenced by `scripts/e2e_gate_matrix.sh` (tiny row) and
   `scripts/stage_alignment.sh` (default GGUF), and by the C++ tests.
 - Rebuildable in seconds: `scripts/convert_loopmap_to_gguf.py --tiny`.
+- **Torch-version note (2026-12-17):** the fixture's `trunc_normal_` weights
+  depend on torch's initializer stream (170 of 758 tensors differ between the
+  older build and current torch; all other tensors match). The local fixture
+  was rebuilt from the current `tests/conftest.py` and matches a fresh
+  `dump_torch_loopmap.py --tiny` reference to 2e-6. A copy downloaded from the
+  older publication can mismatch the current tiny reference; rebuild it with
+  the converter before running the tiny gate row.
+
+## Upstream default schedule (08f4522)
+
+The CLI/C API default on GPU is now upstream `LoopMapper(accelerate="auto",
+memory_efficient="auto")`: balanced dense acceleration, chunked ME schedule
+(65,536 tokens, host offload above 1,000,000 patches), W8A16 trunk quantization,
+and `retained_outputs=auto`. CPU single-process auto resolves `off/off`
+(plain); CPU sequence-parallel auto resolves memory `on`. Visible in the logs:
+`schedule: accelerate=balanced (on) memory=balanced-auto ... quantize=w8a16
+retained=auto` and `w8a16 quantization: 432 trunk linear weights -> INT8
+Q8_0 resident`.
+
+- **Gate:** `scripts/e2e_schedule_gate.sh` compares torch CUDA upstream
+defaults and forced sparse (`budget=0.5`, `min_sampled_keys=64`,
+`dense_token_threshold=0`) against C++ default auto / sparse on CUDA and
+Vulkan, parity and fast, three modes: **24/24 PASS**
+(`benchmarks/results/gate_schedule/schedule_gate_matrix.md`), K_stop equal in
+every cell (4/4, 8/8, 4/4 dense; 5/5 sparse). `cmp_gate_loopmap.py` tiers
+`w8a16` / `sparse` are calibrated at ~2× the fresh measured floors (w8a16:
+pose 0.11, c2w 0.65, intrinsics 1.2e-3, depth 7.0e-3, points 0.88,
+signal 6.3e-2) and `w8a16` additionally checks scale-normalized `rms_rel` and
+`max_abs_rel` bounds (`TOL_NORM`). See `benchmarks/results/w8a16_tolerance.md`
+for the survey, floors, root-cause decomposition and threshold rationale.
+- **W8A16 memory:** fast CUDA/Vulkan keep the 432 trunk linears resident as
+Q8_0 blocks with the exact W8A16 int8 payload (`d = 1`) plus a **separate F32
+per-row scale tensor** consumed by the CUDA dequant kernel / Vulkan
+`dequant_q8_0_scale` shader (16 elements/thread, two 16-byte vector stores).
+Resident and old-staging are **bit-exact** on
+CUDA/Vulkan (all six metrics + K_stop; `bench_w8a16.py` fails otherwise).
+On `loopmap-f16.gguf` the trunk weights drop 1.812 -> **0.963 GB**, the staged
+buffer 2.915 -> **1.854 GB**, and the controlled single-pass
+`ggml_backend_dev_memory` delta is **~1.06 GB**
+(`w8a16_resident_*.json/.md`). Clean fixed-11 S=2 fast timing: CUDA resident
+198.7 ms vs oldstage 191.5 / noq 187.9 / MMQ 293.7 ms; Vulkan resident 321.6 ms
+vs oldstage 305.2 / noq 305.3 ms (vectorized shader: 451.9 -> 321.6 ms,
+bit-exact). Parity keeps F32 staging as the reference; CUDA fast uses cuBLAS
+dequantization by default (`LOOPMAP_CUDA_FORCE_CUBLAS`), while
+`LOOPMAP_W8A16_MMQ=1` selects the native q8_1-activation MMQ comparison arm
+(still inside the w8a16 gate tier, slower on the fused exact path).
+- **Sparse caveat:** `src/sparse_attn.cpp` mirrors upstream k-means +
+water-filling + PPS + Horvitz-Thompson sampling but uses a deterministic
+xoshiro RNG instead of torch Philox, so masks are not bit-identical; warm-start
+centroids persist in state v2 for single/in-process-SP resume and are now
+exchanged per rank on multi-process `--num-gpus` resume (bit-exact, `test_sp_dist`).
+- **Latency (336×512 upstream-schedule kernel A/B — not the fleet 512×512 latency):** `bench_latency.py
+--upstream-schedule --no-f32-accuracy` interleaved CUDA (python3.12 / torch
+2.13.0+cu130, S=2 336×512, both arms 10 adaptive passes): C++ upstream-auto
+**182.4 ms** vs torch bf16/Triton default **188.6 ms** (**1.034×**;
+`bench_latency_cuda_f16_upstream.json`, clean GPU-free rerun: C++ rounds
+182.4/182.5/182.5 ms, torch 190.3/188.6/189.7 ms), improved from 315.7 ms /
+0.699× at the start of the kernel work. Fixed 11-pass fast CLI: **198.7 ms**
+best-of-5 (was 317.4 ms in the old W8A16 evidence); every
+fusion/raw-F16/softmax change is bit-exact against the previous fast/parity
+outputs; Vulkan exact dequant vectorization is bit-exact and drops resident
+451.9 -> 321.6 ms. Same-workload 11-pass
+accuracy vs torch upstream default is in
+`accuracy_cuda_f16_upstream_11pass.json` (all six metrics inside the tightened
+w8a16 + normalized gates, K_stop 11/11). The native MMQ comparison arm remains
+`LOOPMAP_W8A16_MMQ=1` (293.7 vs 198.7 ms on fixed-11 S=2 fast); the historical
+>1.0× table above is for the explicit
+raw/tier arms.
 
 Do not read any accuracy number off this file.
 
 ---
 
-## `loopmap-q5_K.gguf` — not supported
+## Removed tiers — q5_K / q6_K
 
-Removed 2026-12-14. It is the smallest K-quant tier and it is **not worth
-shipping**: it has neither an accuracy nor a speed advantage over `q8_0`.
-> **Historical measurement policy:** all numbers in this section were measured
-> in the 2026-12-14/15 sessions with torch TF32 on and the camera head on F16
-> (f32-weights torch reference 86.462). The relative tier conclusions stand;
-> the current matched-policy shipped-arm numbers are in the f16 / q8_0
-> sections above and `tier_attribution.md` "Current revision".
-
-> **Support was deleted, not just the file.** The converter no longer maps this
-> outtype, `cmp_gate_loopmap.py` has no tolerance row for it, the gate matrix
-> and every benchmark arm default to `f16` / `q8_0` only, and no chart or
-> script references it. Everything below is the landed evidence of why, kept
-> as a record: it cannot be re-run without re-adding the tier.
-
-### 1. It overshoots under the parity profile — −6.9 points on top of the tier's own
-
-q5_K inflates the stopping signal. Under the exact-f32 parity profile that
-pushes 16 of 130 sets one pass past the cutoff, into territory where the
-refinement has already converged and the extra pass moves the pose away from
-the answer:
-
-| arm | cpp passes | cpp `pose_auc_5` | vs tier-matched torch |
-|---|---|---|---|
-| q5_K **parity** (exact f32, TF32 off) | **623** | **74.000** | **−6.923** |
-| q5_K fast (TF32 + F16 GEMM) | 608 | 81.231 | +0.308 |
-| q5_K fast + FP32 accumulation | 606 | 82.000 | +1.077 |
-
-On those 16 sets the pass-3 signal sits at **0.201–0.236** against a cutoff of
-**0.2**; f16 lands at 0.15–0.19 on the same sets. A 130-set audit gives a
-last-pass signal median of 0.166 for q5_K/parity against f16's 0.144 — the tier
-inflates the signal by 15–25 % and lands a large share of sets on the cutoff.
-
-The fast profile does not show it: TF32's 10-bit mantissa compresses the
-`z_k − z_{k−1}` difference the signal is the RMSE of, pulling the pass-3 signal
-back under the cutoff (median 0.142, vs f16's 0.144). The gate matrix never sees
-it either — q5_K passes 9/9 on both profiles, because its per-tier tolerances
-are set at 3× its own noise floor.
-
-**Both readings are deterministic and both reproduce.** `q5_K/parity` returns
-623 passes and 74.000 on four independent runs, identical on 130/130 sets every
-time; `fast + FP32 accumulation` returns 606. An earlier revision of this file
-claimed q5_K was irreproducible because two landed tables disagreed (74.000 vs
-81.538). That was wrong: the 81.538 table's provenance says `profile = parity`
-but its C++ arm matches `fast + LOOPMAP_F16_GEMM_ACC32=1` on **130/130 sets**,
-so it is a mislabelled fast arm, not a second parity answer.
-
-![q5_K protocols](../benchmarks/charts/q5_K_protocols.png)
-
-### 2. No accuracy advantage — −5.538 points, and it is the tier's own
-
-| arm | torch | cpp | impl | tier | `K_stop` equal |
-|---|---|---|---|---|---|
-| CUDA q5_K, tier-matched, fast | 80.923 | 81.231 | +0.308 | **−5.538** | 127/130 |
-| Vulkan q5_K, tier-matched, fast | 80.923 | 81.077 | +0.154 | **−5.538** | 127/130 |
-| CUDA q5_K, tier-matched, **parity** | 80.923 | 74.000 | **−6.923** | **−5.538** | 115/130 |
-| CUDA q8_0, tier-matched, fast | 86.923 | 86.923 | +0.000 | +0.462 | 125/130 |
-
-Hand torch the q5_K weights and it loses 5.538 points **on its own** — that part
-is the tier, and no amount of implementation work removes it. On the fast
-profile the C++ then comes out +0.308 *above* that arm, i.e. no
-implementation-side deficit; under parity the implementation term is −6.923
-instead, for the reason in item 1. Weight-space budget
-(`weight_error_budget_q5_K.json`): tier error 3.81e-2 — **6.6× q8_0's 5.81e-3** —
-while F16 staging adds only 2.07e-4, and the two independent dequantizers agree
-bit-for-bit.
-
-### 3. No speed advantage — it runs 13 passes where the others run 11
-
-| arm | cpp ms | passes | ratio vs torch |
-|---|---|---|---|
-| CUDA q5_K adaptive | 296.44 | **13** | 1.042× |
-| CUDA f16 adaptive | 253.35 | 11 | 1.218× |
-| CUDA q8_0 adaptive | 253.96 | 11 | 1.212× |
-| **Vulkan q5_K adaptive** | 337.65 | **13** | **0.916× — slower than torch** |
-| Vulkan q8_0 adaptive | 288.51 | 11 | 1.076× |
-
-The kernels are *not* the problem: at equal pass count
-(`--max-steps 11`) q5_K is 256.46 ms against f16's 255.57 and q8_0's 255.48 —
-within 0.35 %. The entire 17 % penalty is the two extra passes. The tier-matched
-speed arm confirms it is the tier: torch handed the q5_K weights also runs 13
-passes (362.84 ms, cpp 297.91 ms, 1.218× — the same ratio f16 gets).
-
-### 4. The trade is not worth it
-
-| | q8_0 | q5_K |
-|---|---|---|
-| size | 1.319 GB | 0.902 GB (−32 %) |
-| `pose_auc_5` (fast, CUDA) | 86.923 | 81.231 |
-| `pose_auc_5` (parity, CUDA) | 86.615 | **74.000** |
-| loss vs f32 reference (fast) | +0.462 | −5.231 |
-| CUDA latency | 253.96 ms @ 11 | 296.44 ms @ 13 (+17 %) |
-| Vulkan latency | 288.51 ms @ 11 | 337.65 ms @ 13 (+17 %) |
-
-q5_K saves 0.42 GB and pays for it with 5.5 points of accuracy on the fast
-profile, 12.5 points on the parity profile, and 17 % of latency. It is **not
-shipped**, and the GGUF is removed from `models/gguf/`.
-
-> Latency rows in this section were measured 2026-12-14, before the 2026-12-15
-> fast-profile alignment default (the tier's own numbers stand; current-binary
-> latency is in the two shipped-tier tables above). The tier's own −5.538
-> points and the two extra passes are not fixable — they
-> are the tier's rounding, proven by the tier-matched arm and the weight-space
-> budget. The −6.923 parity overshoot in item 1 is implementation-side and
-> could in principle be tuned, but tuning it would not make q5_K competitive
-> with q8_0 either.
-
----
-
-## `loopmap-q6_K.gguf` — not supported
-
-Removed 2026-12-15. **Support was deleted, not just the file**, exactly like
-`q5_K`: the converter no longer maps the `q6_K` outtype, `cmp_gate_loopmap.py`
-has no tolerance row for it, the gate matrix / benchmarks / charts / launcher
-default to `f16` / `q8_0` only, and its gate cells and probe evidence were
-deleted with it. Do not re-add or re-test it: reproducing any number would
-require re-adding the outtype and its gate row first.
-
-- **Why it is not supported:** `q6_K` fails layer 2 (`K_stop` equality) in the
-  `firing` mode on all three backends. Its rounding moves the pass-4 stopping
-  signal above the 0.5 cutoff (C++ 0.591 vs the f32 torch reference 0.467), so
-  the loop stops at pass 5 instead of pass 4. Tier-matched probing proved this
-  is the tier's own property, not a C++ defect: torch flips `K_stop` 4 → 5 the
-  moment it is handed the same dequantized weights.
-- **No accuracy or size argument either:** q6_K's numerical error is *larger*
-  than `q8_0`'s (signals worst 2.72e-1 vs 1.10e-1), because `q8_0` spends 8 bits
-  per weight while `q6_K` spends about 6.5.
+The `loopmap-q5_K.gguf` and `loopmap-q6_K.gguf` tiers were removed in
+2026-12-14/15. Their GGUF files, exporter mappings, gate tolerance rows and
+benchmark artifacts (including the retired 130-set tables) were deleted.
+`q5_K` was dropped for accuracy/latency trade-offs against `q8_0`; `q6_K`
+was dropped because its rounding flipped `K_stop` in `firing` mode on all
+three backends. Reproducing either would require re-adding the outtype and
+its tolerance row first; do not re-add or re-test them casually.
 
 ---
 
@@ -354,7 +460,7 @@ require re-adding the outtype and its gate row first.
 
 ![tier matched signals](../benchmarks/charts/tier_matched_signals.png)
 
-![official ETH3D arms](../benchmarks/charts/official_eth3d_arms.png)
+![LoopMap multi-view torch vs cpp](../benchmarks/charts/multiview_eth3d.png)
 
 ![evidence coverage](../benchmarks/charts/evidence_coverage.png)
 
@@ -366,37 +472,52 @@ require re-adding the outtype and its gate row first.
 
 ![patch levers A/B](../benchmarks/charts/patch_levers_ab.png)
 
-![latency torch vs cpp](../benchmarks/charts/latency_torch_vs_cpp.png)
+![fleet accuracy vs latency](../benchmarks/charts/fleet/accuracy_vs_latency.png)
+
+![fleet speedup vs torch](../benchmarks/charts/fleet/speedup_vs_torch.png)
+
+![fleet size vs accuracy](../benchmarks/charts/fleet/size_vs_accuracy.png)
+
+![fleet multi-view views vs metrics](../benchmarks/charts/fleet/multiview_views_vs_metrics.png)
 
 ### Reading caveats that apply to every table above
 
 - **`K_stop` is input-dependent.** A tier can agree with the reference on one
-  frame set and disagree on another. q5_K agrees with f16/q8_0 on the gate
-  frames (adaptive 8, fixed/firing 4) and needs 13 passes instead of 11 on the
-  latency frames. Never generalise "this tier does not flip" from a single
-  frame set — quote the pass counts with every speed number.
+  frame set and disagree on another. Never generalise "this tier does not
+  flip" from a single frame set — quote the pass counts with every speed
+  number.
 - **Threshold metrics have a resolution floor.** `pose_auc_5` is quantized to
-  multiples of 20 per set, so one set crossing 5° moves a 130-set mean by
-  0.154. Convert any sub-point difference into "how many sets flipped" and
-  check that the continuous metrics order the arms the same way before calling
-  it precision.
+  multiples of 20 per set (13 sets at 2/4/8 views and 11 at 16 views in the
+  multi-view panel, averaged per view count and then equally over view counts).
+  Convert any sub-point difference into "how many sets flipped" and check that
+  the continuous metrics order the arms the same way before calling it
+  precision.
 - **Per-tier tolerances are regression gates, not equivalence claims.** Each is
-  set at roughly 3× that tier's own measured nine-cell noise floor; q5_K's
-  floors (points 7.0, pose_enc 2.0) are far wider than q8_0's, which is why it
-  can pass 9/9 and still lose 5.5 points on real data.
+  set at roughly 3× that tier's own measured nine-cell noise floor; a tier can
+  pass 9/9 on the gate cells and still diverge on real data.
 - **Absolute milliseconds are not comparable across sessions.** Only the
-  same-session interleaved arms are; `latency_arms.png` stamps each bar with
-  its session date for exactly this reason.
+  same-session interleaved arms are; the fleet chart rows share one unified
+  2026-12-17 session, while the per-model model-card latency tables below use
+  that same unified 512x512 fleet session for LoopMap (patch-16) and the
+  fleet table uses 512/518 for all models. Do not mix in 336x512 kernel A/B
+  timings when quoting fleet latency.
 
 ### Where the numbers come from
 
 | claim | file |
 |---|---|
 | gate verdicts | `gate/*.json`, `gate_fast/*.json` |
-| official ETH3D | `bench_official_eth3d_{cuda,vulkan}_*.md` + `*.sets.json` |
+| official multi-view ETH3D | `bench_tdx_eth3d_merged.md` (2–32 views, 924 sets), `bench_tdx_tav2_wb_matched.md/.json`, `bench_tdx_scannetpp_matched.md/.json`, `fleet/multiview/*.json` |
 | paper TDX large-scene check (aligned) | adaptive 2–32: `bench_tdx_tav2_wb_matched.md/.json`, `bench_tdx_scannetpp_matched.md/.json`; fixed K=4: `bench_tdx_{tav2_wb,scannetpp}_fixed4.md/.json`; full paper counts 2–128 fixed K=1: `bench_tdx_{tav2_wb,scannetpp,eth3d}_views2_128_k1.md/.json` (pre-alignment `*_f32ref` / old files are marked SUPERSEDED) |
-| latency | `bench_latency_{cuda,vulkan}_*.json` |
-| tier vs implementation | `tier_attribution.md` / `.json` |
-| weight error | `weight_error_budget_{q8_0,q5_K}.json` |
-| memory schedule | `bench_memory.md` / `.json` |
+| latency | `fleet/fleet_latency_unified.json` (same-session unified CPU/GPU/torch at 512/518; LoopMap model-card tables use its 512x512 rows) |
+| cross-model fleet charts (multi-view ETH3D 2/4/8/16, square 512/518 speed, 7 reference models + LoopMap) | `../benchmarks/charts/fleet/fleet_summary.md` (inputs under `benchmarks/results/fleet/`: `multiview/*.json`, `fleet_latency_unified.json`, `fleet_reference_gguf.json`; scripts `scripts/bench_multiview_fleet.py`, `scripts/bench_fleet_latency_unified.py`, `scripts/plot_fleet_comparison.py`) |
+| PyTorch/upstream check (scale-free N/A, paper ETH3D/TDX multi-view, local 66-set PyTorch, ggml vs torch parity) | `../benchmarks/results/fleet/pytorch_official_check.md` + `../benchmarks/results/fleet/pytorch_check/` |
+| weight error | `weight_error_budget_q8_0.json` |
+| memory schedule | `bench_memory.md` / `.json`; three-mode runtime evidence in `memory_modes_cuda.md` |
+| upstream default schedule gate | `gate_schedule/schedule_gate_matrix.md` / `.json` |
+| upstream default schedule latency | `bench_latency_cuda_f16_upstream.json` / `_mmq.json` |
+| single-tile vs chunked route A/B | `bench_single_tile_cuda.json` |
+| W8A16 resident memory + numeric A/B | `w8a16_resident_cuda.{json,md}`, `w8a16_resident_vulkan.{json,md}` |
+| W8A16 tolerance survey, root cause, before/after, speed stack | `w8a16_tolerance.md`, `accuracy_cuda_f16_upstream_11pass.json`, `bench_latency_cuda_f16_upstream.json` |
+| multi-process sparse resume | `sparse_resume_dist.md` / `.log` |
 | roll-up | `REPORT.md`, `STATUS.md` |

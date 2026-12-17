@@ -1,0 +1,79 @@
+{
+  "cell": "cuda-sparse-parity-firing",
+  "tier": "sparse",
+  "tolerances": {
+    "pose_enc": 0.5,
+    "c2w": 1.1,
+    "intrinsics": 0.0035,
+    "depth": 0.025,
+    "points": 1.4,
+    "signal": 0.3
+  },
+  "rows": [
+    {
+      "metric": "meta.stop_step",
+      "max_rel": "5",
+      "detail": "5",
+      "tol": "exact",
+      "ok": true
+    },
+    {
+      "metric": "meta.stopped",
+      "max_rel": "True",
+      "detail": "True",
+      "tol": "exact",
+      "ok": true
+    },
+    {
+      "metric": "meta.executed_steps",
+      "max_rel": "5",
+      "detail": "5",
+      "tol": "exact",
+      "ok": true
+    },
+    {
+      "metric": "signals",
+      "max_rel": "3.220e-02",
+      "detail": "mean 1.136e-02",
+      "tol": "<=3.0e-01",
+      "ok": true
+    },
+    {
+      "metric": "pass5.pose_enc",
+      "max_rel": "9.522e-02",
+      "detail": "mean 2.003e-02",
+      "tol": "<=5.0e-01",
+      "ok": true
+    },
+    {
+      "metric": "pass5.c2w",
+      "max_rel": "2.464e-01",
+      "detail": "mean 2.907e-02",
+      "tol": "<=1.1e+00",
+      "ok": true
+    },
+    {
+      "metric": "pass5.intrinsics",
+      "max_rel": "6.952e-04",
+      "detail": "mean 1.056e-04",
+      "tol": "<=3.5e-03",
+      "ok": true
+    },
+    {
+      "metric": "pass5.depth",
+      "max_rel": "8.719e-03",
+      "detail": "mean 4.311e-03",
+      "tol": "<=2.5e-02",
+      "ok": true
+    },
+    {
+      "metric": "pass5.points",
+      "max_rel": "5.114e-01",
+      "detail": "mean 9.437e-03",
+      "tol": "<=1.4e+00",
+      "ok": true
+    }
+  ],
+  "failures": [],
+  "pass": true
+}

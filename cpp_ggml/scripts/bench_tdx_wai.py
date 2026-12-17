@@ -342,9 +342,11 @@ def cpp_arm_predictions(views, arm: dict, args):
         # --cuda-tf32 is the C++ opt-in, and the C++ default is TF32 off.
         if arm["device"] == "cuda" and getattr(args, "torch_tf32", False):
             cmd += ["--cuda-tf32"]
+        cmd += ["--accelerate", "off", "--no-quantize-weights"]
         if getattr(args, "cpp_memory_efficient", False):
             cmd += [
                 "--memory-efficient",
+                "on",
                 "--chunk-tokens",
                 str(args.chunk_tokens),
             ]
@@ -353,6 +355,8 @@ def cpp_arm_predictions(views, arm: dict, args):
                     "--host-offload-above-patches",
                     str(args.host_offload_above_patches),
                 ]
+        else:
+            cmd += ["--memory-efficient", "off"]
         proc = subprocess.run(
             cmd,
             capture_output=True,
@@ -402,6 +406,7 @@ def configure_schedule(torch_model, args, use_me: bool):
                 if args.host_offload_above_patches < 0
                 else args.host_offload_above_patches
             ),
+            quantize_weights=False,
         )
     else:
         torch_model.model.memory_efficient_inference = None

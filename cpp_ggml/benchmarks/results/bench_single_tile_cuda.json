@@ -1,0 +1,36 @@
+{
+  "geometry": {
+    "S": 2,
+    "H": 336,
+    "W": 512
+  },
+  "device": "cuda",
+  "gguf": "models/gguf/loopmap-f16.gguf",
+  "profile": "fast",
+  "fixed_passes": 11,
+  "plain": {
+    "best_ms": 323.5017,
+    "p50_ms": 328.2659,
+    "iterations_ms": [
+      331.4602,
+      323.5017,
+      331.1134,
+      328.2659,
+      327.0801
+    ],
+    "graph": "plain three-graph (single_tile_plain)"
+  },
+  "chunked": {
+    "best_ms": 392.7839,
+    "p50_ms": 396.7119,
+    "iterations_ms": [
+      394.1188,
+      392.7839,
+      396.7119,
+      397.5439,
+      397.9747
+    ],
+    "graph": "chunked ME inventory (LOOPMAP_NO_SINGLE_TILE=1)"
+  },
+  "speedup": 1.2141633258805131
+}

@@ -1,0 +1,163 @@
+{
+  "cell": "cuda-auto-parity-fixed",
+  "tier": "w8a16",
+  "tolerances": {
+    "pose_enc": 0.11,
+    "c2w": 0.65,
+    "intrinsics": 0.0012,
+    "depth": 0.007,
+    "points": 0.88,
+    "signal": 0.063
+  },
+  "rows": [
+    {
+      "metric": "meta.stop_step",
+      "max_rel": "4",
+      "detail": "4",
+      "tol": "exact",
+      "ok": true
+    },
+    {
+      "metric": "meta.stopped",
+      "max_rel": "False",
+      "detail": "False",
+      "tol": "exact",
+      "ok": true
+    },
+    {
+      "metric": "meta.executed_steps",
+      "max_rel": "4",
+      "detail": "4",
+      "tol": "exact",
+      "ok": true
+    },
+    {
+      "metric": "signals",
+      "max_rel": "2.132e-03",
+      "detail": "mean 1.622e-03",
+      "tol": "<=6.3e-02",
+      "ok": true
+    },
+    {
+      "metric": "signals.rms_rel",
+      "max_rel": "1.673e-03",
+      "detail": "rms_rel",
+      "tol": "<=2.6e-02",
+      "ok": true
+    },
+    {
+      "metric": "signals.max_abs_rel",
+      "max_rel": "1.621e-03",
+      "detail": "max_abs_rel",
+      "tol": "<=3.0e-02",
+      "ok": true
+    },
+    {
+      "metric": "pass4.pose_enc",
+      "max_rel": "3.519e-02",
+      "detail": "mean 1.060e-02",
+      "tol": "<=1.1e-01",
+      "ok": true
+    },
+    {
+      "metric": "pass4.pose_enc.rms_rel",
+      "max_rel": "2.712e-03",
+      "detail": "rms_rel",
+      "tol": "<=9.7e-03",
+      "ok": true
+    },
+    {
+      "metric": "pass4.pose_enc.max_abs_rel",
+      "max_rel": "3.566e-03",
+      "detail": "max_abs_rel",
+      "tol": "<=1.3e-02",
+      "ok": true
+    },
+    {
+      "metric": "pass4.c2w",
+      "max_rel": "1.162e-01",
+      "detail": "mean 9.652e-03",
+      "tol": "<=6.5e-01",
+      "ok": true
+    },
+    {
+      "metric": "pass4.c2w.rms_rel",
+      "max_rel": "1.575e-03",
+      "detail": "rms_rel",
+      "tol": "<=4.0e-03",
+      "ok": true
+    },
+    {
+      "metric": "pass4.c2w.max_abs_rel",
+      "max_rel": "4.396e-03",
+      "detail": "max_abs_rel",
+      "tol": "<=1.1e-02",
+      "ok": true
+    },
+    {
+      "metric": "pass4.intrinsics",
+      "max_rel": "1.814e-04",
+      "detail": "mean 2.564e-05",
+      "tol": "<=1.2e-03",
+      "ok": true
+    },
+    {
+      "metric": "pass4.intrinsics.rms_rel",
+      "max_rel": "1.008e-04",
+      "detail": "rms_rel",
+      "tol": "<=5.1e-04",
+      "ok": true
+    },
+    {
+      "metric": "pass4.intrinsics.max_abs_rel",
+      "max_rel": "1.814e-04",
+      "detail": "max_abs_rel",
+      "tol": "<=1.2e-03",
+      "ok": true
+    },
+    {
+      "metric": "pass4.depth",
+      "max_rel": "2.721e-03",
+      "detail": "mean 1.106e-03",
+      "tol": "<=7.0e-03",
+      "ok": true
+    },
+    {
+      "metric": "pass4.depth.rms_rel",
+      "max_rel": "1.280e-03",
+      "detail": "rms_rel",
+      "tol": "<=3.7e-03",
+      "ok": true
+    },
+    {
+      "metric": "pass4.depth.max_abs_rel",
+      "max_rel": "2.659e-03",
+      "detail": "max_abs_rel",
+      "tol": "<=6.8e-03",
+      "ok": true
+    },
+    {
+      "metric": "pass4.points",
+      "max_rel": "3.168e-01",
+      "detail": "mean 4.245e-03",
+      "tol": "<=8.8e-01",
+      "ok": true
+    },
+    {
+      "metric": "pass4.points.rms_rel",
+      "max_rel": "2.136e-03",
+      "detail": "rms_rel",
+      "tol": "<=5.8e-03",
+      "ok": true
+    },
+    {
+      "metric": "pass4.points.max_abs_rel",
+      "max_rel": "4.372e-03",
+      "detail": "max_abs_rel",
+      "tol": "<=1.1e-02",
+      "ok": true
+    }
+  ],
+  "failures": [],
+  "pass": true
+}

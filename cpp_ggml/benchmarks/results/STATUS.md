@@ -9,24 +9,237 @@ this project is benchmarked against:
 
 > <https://huggingface.co/Asher-1/multi_view_recon/tree/main>
 
-`loopmap-f16.gguf`, `loopmap-q8_0.gguf` and `loopmap-tiny-f32.gguf` are
-published and byte-identical to the local ones. The tiny file is a regression
-fixture (random weights, different head geometry), not an accuracy model; it
-rebuilds in seconds with `scripts/convert_loopmap_to_gguf.py --tiny`.
-`models/gguf/` is gitignored, so a fresh clone has no model files — fetch them
-before running anything here.
+`loopmap-f16.gguf` and `loopmap-q8_0.gguf` are published and byte-identical to
+the local ones. The tiny file is a regression fixture (random weights,
+different head geometry), not an accuracy model; it rebuilds in seconds with
+`scripts/convert_loopmap_to_gguf.py --tiny`. `models/gguf/` is gitignored, so a
+fresh clone has no model files — fetch them before running anything here.
+
+**Tiny fixture rebuilt 2026-12-17.** The published `loopmap-tiny-f32.gguf`
+was built under an older torch whose `nn.init.trunc_normal_` stream differs
+from the current torch (root-caused: the 170 differing tensors are exactly the
+170 `trunc_normal_` weights; all biases, norms and non-trunc aggregator weights
+match). A fresh `dump_torch_loopmap.py --tiny` reference therefore disagreed
+with the old fixture (pose max abs 0.041) while the old cached `/tmp` ref and
+old GGUF agreed with each other. The local `models/gguf/loopmap-tiny-f32.gguf`
+was rebuilt from the current `tests/conftest.py` with
+`convert_loopmap_to_gguf.py --tiny --outtype f32` (sha256 `ed66b741…`, byte
+identical on a second rebuild) and the stale cached tiny refs were removed; a
+fresh tiny reference now matches the C++ CLI to 2e-6. If a downloaded copy
+does not match the local torch's `make_tiny_model()`, rebuild it before
+running the tiny gate row.
 
 **Both K-quant tiers (q6_K and q5_K) were removed, support included.** The
 shipped set is `f16 / q8_0 / tiny-f32` and the gate matrix is **21/21**
 (`gate_summary.json`); `models/MODEL_CARDS.md` records the measurements behind
 that decision. This file is a running work log, so older sections below still
-mention `q5_K` numbers from before its removal: they are historical records,
-and the q5_K evidence files under `benchmarks/results/` are kept for
-traceability. q6_K's gate cells, probe evidence and chart were deleted with
-the tier on 2026-12-15 (its short "not supported" record is in
-`models/MODEL_CARDS.md`). The converter, `cmp_gate_loopmap.TOL`, the gate
-matrix and every benchmark arm have no K-quant outtype/row/arm any more;
-reproducing those numbers would require re-adding the tier first.
+quote `q5_K`, the retired 130-set 2-view bench and the pre-unification
+336x512 latency files as historical records; their evidence files were
+deleted in the 2026-12-17 cleanup (`gate*/*q5_K*`,
+`quant_tier_probe_q5_K.json`, `gate_quant_tier_matched_with_q5_K_history.*`,
+`weight_error_budget_q5_K.json`, `tier_attribution.*`, the old 336x512
+`bench_latency_*` files, `bench_official_eth3d*` and the legacy 130-set
+JSONs). q6_K's gate cells, probe evidence and chart were deleted with the
+tier on 2026-12-15 (its short "not supported" record is in
+`models/MODEL_CARDS.md`). Current headline numbers are `REPORT.md`,
+`../../models/MODEL_CARDS.md`, `../charts/fleet/fleet_summary.md`,
+`fleet/fleet_latency_unified.json` and `fleet/multiview/*.json`. The
+converter, `cmp_gate_loopmap.TOL`, the gate matrix and every benchmark arm
+have no K-quant outtype/row/arm any more; reproducing those numbers would
+require re-adding the tier first.
+
+## Upstream research and trade-offs (2026-12-17)
+
+Sources read before implementing the three follow-ups (local vendored paths in
+parentheses are the exact v1.2.0 code the C++ links against):
+
+- **ggml quantized storage/matmul.** `ggml-org/ggml` `src/ggml-common.h`
+  (`block_q8_0`: one fp16 `d` per 32 int8 values) and
+  `https://github.com/ggml-org/llama.cpp/blob/master/ggml/src/ggml-cuda/ggml-cuda.cu`
+  (`ggml_cuda_mul_mat_cublas` dequantizes a quantized src0 into the GEMM dtype;
+  MMQ in `mmq.cu` quantizes the ACTIVATION to q8_1). `ggml-vulkan/ggml-vulkan.cpp`
+  has the same fork: `ggml_vk_src1_prec_allows_q8` chooses a q8_1 B path unless
+  the graph requests F16/F32 src1 precision.
+- **Why Q8_0 for W8A16 rather than a new custom type.** Q8_0 is the only
+  8-bit block type implemented by CPU, CUDA and Vulkan with native dequant
+  kernels. The first resident build packed the per-output-channel scale into
+  Q8_0's fp16 block scale by replication; that 11-bit rounding was later found
+  to be one of the two root causes of the resident-vs-staging error (see
+  `w8a16_tolerance.md`). The final exact layout stores only the exact int8
+  payload in the Q8_0 blocks (`d = 1` marker) and carries the upstream F32
+  per-row scale in a separate F32 side tensor consumed by the CUDA/Vulkan
+  dequant kernels, so no new storage type or backend kernel family is needed.
+  The exact CUDA arm keeps upstream's W8A16 weight-only math (cuBLAS dequant,
+  no activation quantization); `LOOPMAP_W8A16_MMQ=1` remains an optional native
+  q8_1-activation comparison arm (gate-clean but not the reference contract,
+  and slower than the fused exact path on the fixed-11 S=2 frames).
+- **Upstream Python references.** `loopmap/models/weight_quantization.py`
+  (`_dequantize_int8_rows`, per-channel absmax/127),
+  `loopmap/models/memory_efficient_inference.py` (`on` / `offload` / `low_vram`),
+  `loopmap/models/accelerated/sparse_ops.py` (k-means + water-filling + PPS +
+  Horvitz-Thompson), and `loopmap/inference.py` (`LoopState`,
+  `_accelerated_session`, `can_be_endpoint`). The C++ state v2 mirrors these
+  and the multi-process exchange is a transport detail, not a new schedule.
+- **Sparse session persistence.** The existing `LoopState` v2 blob format is
+  reused; the multi-process driver adds length-prefixed rank-targeted blobs
+  over the same loopback `SpComm` used for K/V and state vectors. This keeps
+  one codec and one compatibility rule (v1 read, v2 read/write) instead of a
+  second sidecar format.
+- **Performance.** The measured C++ bottleneck was the 81-graph ME inventory
+  (per-layer dispatch) and per-call W8A16 dequantization, not the model math.
+  The single-tile route uses the already-tested plain three-graph inventory;
+  CUDA graph capture is already compiled in (`GGML_CUDA_GRAPHS=ON`) and the
+  exact/MMQ arms are a runtime env switch added to the vendored CUDA dispatch.
+  This is the same trade-off llama.cpp makes between dequant+BLAS and MMQ:
+  dequant+BLAS is the precision reference, MMQ is the small-batch speed path.
+
+## Upstream 08f4522 schedule alignment pass (2026-12-17)
+
+The two upstream commits (`3977ded` SLAM demo preflight refactor, no model or
+inference semantics; `08f4522` unified accelerated / memory-efficient
+schedules) are now aligned in the pure C++ path:
+
+* **Unified presets in CLI, C API and runtime.** New `src/schedule.cpp` is
+the shared resolver for `accelerate` (`auto|balanced|sparse|low_vram|off`),
+`memory_efficient` (`auto|on|offload|low_vram|off`), `quantize_weights` and
+all explicit fields (`budget`, `dense_token_threshold`, `min_sampled_keys`,
+`warm_start_kmeans`, `seed`, `chunk_tokens`, `host_offload_above_patches`,
+`retained_outputs`). `auto` resolves on GPU backends (CUDA/Vulkan/Metal) to
+`balanced` + chunk 65536 / offload 1,000,000 + W8A16; CPU single-process auto
+resolves `off/off`; CPU+SP auto resolves memory `on`; SP with memory `off` and
+explicit GPU presets on CPU fail. CLI flags mirror upstream values (`--accelerate`,
+`--memory-efficient VALUE`, `--no-quantize-weights`, sparse/tuning fields); C
+API exposes the same setters; `test_schedule_options` PASSES. Old raw/tier
+scripts pin `--accelerate off --memory-efficient off --no-quantize-weights`
+so the historical evidence remains reproducible; `--memory-efficient` now
+requires a value. State files are v2 (`LMAPST02`) with all schedule settings
+and sparse sessions, v1 still readable.
+* **W8A16 is now INT8-resident, bit-exact with the old staging reference.**
+Fast CUDA/Vulkan stage the 432 trunk linears as ggml Q8_0 blocks carrying the
+exact W8A16 int8 payload (`d = 1` marker) plus a separate **F32 per-row
+scale tensor** attached via `ggml_mul_mat_ext`. CUDA's exact fast arm routes
+Q8_0 through cuBLAS dequantization (`LOOPMAP_CUDA_FORCE_CUBLAS`, set by the
+runtime; no q8_1 activation rounding) and consumes the F32 scale in
+`loopmap_dequant_q8_0_f32scale*` (the kernel writes `fp16(q * scale_f32)`).
+Vulkan consumes it in the new `dequant_q8_0_scale` shader/pipeline, which
+converts 16 contiguous elements per thread with two 16-byte vector stores
+(coalesced, unlike the upstream scalar 16-bit stores), and disables the
+post-scale pass and q8_1 src1 hint. The CUDA
+FP16-accumulate skip marker now also covers Q8_0 (MMQ arm excluded), removing
+the second root cause of the old resident-vs-oldstage delta. Parity keeps F32
+staging as the numeric reference. On `loopmap-f16.gguf` the 432 trunk weights
+are **0.963 GB** instead of 1.812 GB F16, the staged buffer drops **2.915 ->
+1.854 GB**, and the controlled single-pass `ggml_backend_dev_memory` delta is
+**~1.06 GB**; `scripts/bench_w8a16.py` writes
+`benchmarks/results/w8a16_resident_*.json/.md` and enforces a zero-tolerance
+bit-exact gate (all six metrics + K_stop pass on CUDA and Vulkan; before the
+fix CUDA measured pose 5.4e-3 / c2w 6.1e-2 / intrinsics 9.1e-5 / depth 1.0e-3 /
+points 1.2e-1 / signal 7.1e-3 and Vulkan was worse). Clean fixed-11 S=2 fast
+runs: CUDA resident 198.7 ms vs oldstage 191.5 / noq 187.9 / MMQ 293.7 ms;
+Vulkan resident 321.6 ms vs oldstage 305.2 / noq 305.3 ms (the vectorized
+exact shader cuts the earlier 451.9 ms scalar-store version to the old
+321.9 ms level without changing a bit). `LOOPMAP_W8A16_MMQ=1` is the native
+q8_1-activation MMQ comparison arm; `LOOPMAP_W8A16_DEQUANT_STAGE=1` is the old
+staging A/B. Full decomposition, survey, stricter tolerance table and
+before/after evidence: `benchmarks/results/w8a16_tolerance.md`.
+* **Adaptive stopping and retained outputs.** Patch term is the upstream
+two-stage mean (per-frame patch mean, then mean over frames); SP divides the
+rank sums by the global view count. `retained_outputs=auto` mirrors
+`can_be_endpoint`: taps are only captured on passes that can be an endpoint,
+are in `decode_steps`, or are the resumed last pass. Chunked/offload/SP
+bit-identity (`test_schedule_equivalence`) still holds.
+* **Sparse global attention (ASAP3R-style).** `src/sparse_attn.cpp` implements
+the upstream `sparse_ops.py` planner and attention on host buffers: per-head
+query k-means (D²+Gumbel seeding, BF16-rounded assignment, 4 Lloyd iterations;
+warm start 2 on pass 2 and 1 later), water-filling PPS threshold on a 4096-key
+subsample, certain/tail counts per split, region sizing with 2 safety slots,
+24-bit fixed-point systematic sampling, Horvitz-Thompson/Hajek tail
+correction, exact special-key + sampled patch-key attention with BF16
+Q/K/V/probs/output rounding. Warm-start centroids persist in `LoopMapState`
+v2 and restore bit-exactly on single/in-process SP resume. Multi-process SP
+(`--num-gpus`) resume now exchanges each rank's session as a variable-length
+SpComm blob and gathers it back on state export; the two-rank test with a v2
+file round trip matches the uninterrupted in-process sparse SP run
+bit-for-bit (pose/depth/points/signals 0.0, `sessions=2`). The RNG is a
+deterministic xoshiro stream seeded per layer/rank (`seed + layer + 1009*rank`),
+not torch Philox, so sampled masks still differ from torch.
+* **Schedule gate (`scripts/e2e_schedule_gate.sh`).** Torch CUDA upstream
+default (`--upstream-schedule`: balanced dense + ME/offload + W8A16) and forced
+sparse (`budget=0.5`, `min_sampled_keys=64`, `dense_token_threshold=0`) vs C++
+default auto and sparse on CUDA and Vulkan, both parity and fast, three gate
+modes. **24/24 PASS** (`benchmarks/results/gate_schedule/schedule_gate_matrix.md`),
+K_stop equal in every cell (fixed 4/4, adaptive 8/8, firing 4/4 dense and 5/5
+sparse on both sides). Measured max_rel floors over backends/profiles/modes
+(1% denominator):
+
+| tier | pose_enc | c2w | intrinsics | depth | points | signal |
+|---|---|---|---|---|---|---|
+| w8a16 | 5.31e-2 | 2.48e-1 | 5.90e-4 | 3.47e-3 | 4.37e-1 | 3.13e-2 |
+| sparse | 2.03e-1 | 4.48e-1 | 1.35e-3 | 9.80e-3 | 5.42e-1 | 1.15e-1 |
+
+`cmp_gate_loopmap.py` sets `w8a16` (pose 0.11, c2w 0.65, intrinsics 1.2e-3,
+depth 7.0e-3, points 0.88, signal 6.3e-2 — ~2x fresh floors; c2w stays 0.65
+for the 11-pass near-zero residue) and `sparse` (pose 0.5, c2w 1.1,
+intrinsics 3.5e-3, depth 2.5e-2, points 1.4, signal 0.30). `w8a16` also gets
+scale-normalized `TOL_NORM` gates: rms_rel signal 2.6e-2 / pose 9.7e-3 / c2w
+4.0e-3 / intrinsics 5.1e-4 / depth 3.7e-3 / points 5.8e-3 and max_abs_rel
+signal 3.0e-2 / pose 1.3e-2 / c2w 1.1e-2 / intrinsics 1.2e-3 / depth 6.8e-3 /
+points 1.1e-2 (each ~2x measured normalized floor; 11-pass fixed comparison
+also passes all gates, `accuracy_cuda_f16_upstream_11pass.json`).
+`test_schedule_equivalence` adds sparse vs dense (3.7e-5 pose on tiny),
+sparse SP(P=2) vs sparse single (2.7e-5), and sparse resume depth 0.0.
+* **New-schedule latency (single-tile + W8A16 residency + CUDA kernel
+  fusion).** On the official interleaved `bench_latency.py
+  --upstream-schedule --no-f32-accuracy` protocol (python3.12 / torch
+  2.13.0+cu130, S=2 336x512, rounds=3, repeats=5, warmup=2, both arms 10
+  adaptive passes): C++ upstream-auto fast **182.4 ms** vs torch bf16/Triton
+  default **188.6 ms** = **1.034x**
+  (`benchmarks/results/bench_latency_cuda_f16_upstream.json`, clean GPU-free
+  rerun: C++ rounds 182.4/182.5/182.5 ms, torch 190.3/188.6/189.7 ms), up from
+  the start-of-work 315.7 ms / 0.699x on the earlier fixed-11-pass run.
+  The fixed-11-pass fast CLI best-of-5 dropped from 317.4 ms (old W8A16
+  resident evidence) to **199.1 ms** (clean bench_w8a16 rerun 198.7 ms),
+  bit-identical to the previous fast and parity outputs. Kernel levers (all
+  bit-exact, same-binary OFF arms): F16 K/V written by the fused QKV kernel
+  (`LOOPMAP_NO_CUDA_F16_LINEAR`), raw-F16 GEMM output + explicit F32 cast
+  absorbed by chain/GELU/QKV kernels (`LOOPMAP_NO_CUDA_F16_RAW`), QKV bias
+  fusion, warp-per-token head_dim64 QKV kernel (`LOOPMAP_QKV_WARP_OFF`),
+  vectorized FC1 bias+GELU (`LOOPMAP_NO_GELU_VEC2`), scale folded into
+  `ggml_soft_max_ext` (`LOOPMAP_NO_SM_FUSE`), bit-exact warp-chunked CUDA
+  softmax (`LOOPMAP_NO_FAST_SOFTMAX`), vectorized Vulkan `dequant_q8_0_scale`
+  (451.9 -> 321.6 ms fixed-11, bit-exact), plus the earlier chain P1/P2/P3/FC1
+  fusion and packed int8 dequant. `LOOPMAP_W8A16_MMQ=1` is now an optional
+  q8_1-activation comparison arm (293.7 ms vs 198.7 ms exact on the fixed-11
+  S=2 frames); the historical 315.7 ms / 220.6 ms fixed-11 record is
+  superseded by the same-protocol numbers above.
+
+Final verification on the 2026-12-17 evening rebuild (all PASS, binaries CPU
+`23603af9…`, CUDA `ce6dacd4…`, Vulkan `b269f450…`; the Vulkan shader change
+is in `libggml-vulkan.so` `4de093d8…`; gates rerun 22:23-22:29 on the final
+builds; `w8a16_resident_*` bit-exact gate PASS on CUDA/Vulkan; 11-pass
+accuracy vs torch upstream all gates PASS; patch stack `RESULT: PASS`):
+`test_schedule_options`; `test_capi` tiny CPU and CUDA/Vulkan fast+parity and
+real `loopmap-f16.gguf` CUDA/Vulkan fast+parity; `test_schedule_equivalence`
+CPU (single-tile plain bit-identical, chunked/offload/retained auto/SP/P=2/
+sparse/sparse-SP/sparse resume); `test_loop_parity` tiny (pose 1.2e-7, depth
+2.4e-7, signals 6.0e-8); `test_s2_independence` tiny CPU/CUDA/Vulkan;
+`test_sp_dist` tiny CPU/CUDA/Vulkan (dense multi-process 0.0; sparse resume +
+v2 file round trip 0.0, sessions=2); `test_fa_f32acc` CPU/CUDA/Vulkan;
+`verify_ggml_patch_stack.sh` (`RESULT: PASS`); schedule gate **24/24**
+(22:23:34); raw gate matrix **21/21** on parity (22:26:42) and fast (22:29:35);
+clean GPU-free official latency rerun C++ 182.4 vs torch 188.6 ms (1.034x,
+C++ rounds 182.4/182.5/182.5, torch 190.3/188.6/189.7); clean fixed-11 W8A16
+evidence CUDA 198.7 ms / Vulkan 321.6 ms, both bit-exact.
+
+Remaining limits of this alignment (recorded, not hidden): the custom sparse
+RNG means torch-identical sampled masks are not achievable; the default exact
+W8A16 fast path is now **1.034x** faster than the upstream bf16/Triton default
+on the same-protocol adaptive run (fixed 11-pass CLI 198.7 ms; the optional
+MMQ arm trades the weight-only contract for q8_1 activation rounding and is
+slower on the fused exact path);
+cross-implementation W8A16 floors are still dominated by the torch bf16
+reference vs the C++ FP16/FP32 compute mode (see `w8a16_tolerance.md`);
+multi-GPU scaling still cannot be measured on this single-GPU box.
 
 ## Upstream alignment pass (2026-12-16) and remaining gaps
 
@@ -171,8 +384,9 @@ Still not identical / not covered (by design or scope):
   exact dispatch boundary in `AGENTS.md`), and the Vulkan ME global block
   follows `fa_acc32()` (F32 score/softmax `ACC_TYPE`; the fp16 shader's
   output accumulator stays `FLOAT_TYPE`, parity's `GGML_VK_DISABLE_F16` is
-  all-float). The old `bench_official_eth3d.md` / xval files carry no in-file
-  superseded banner (status recorded here and in `models/MODEL_CARDS.md`);
+  all-float). The old 130-set 2-view `bench_official_eth3d.md` / xval files
+  were deleted in the 2026-12-17 cleanup (status recorded here and in
+  `models/MODEL_CARDS.md`);
   `verify_vendor.py` can only run its `surface` check now that the
   mapanything submodule is gone.
 
@@ -188,11 +402,11 @@ Still not identical / not covered (by design or scope):
 | real checkpoint, S=2 @ 336×512, CPU | 17 s wall (4 passes + decode); f16 vs torch: depth 1.4e-4, intrinsics 9.7e-5, signals 1.2e-3 (K=4) / 2.6e-3 (K=8) max rel |
 | C API + CLI + camera decode | `test_capi` PASS, `test_s2_independence` PASS, `test_loop_parity` PASS on CPU (re-run 2026-12-16 on the continuation-state binaries; `test_capi` also covers `loopmap_run_images` strict/stretch preprocessing, continuation state save/load/resume and `loopmap_run_images_state`). Device/profile coverage now exists: `test_capi <gguf> [device] [fast]` PASSES on the real `loopmap-f16.gguf` with `cuda fast` and `vulkan fast` (2026-12-16), and `test_s2_independence` PASSES on CUDA/Vulkan tiny with parity; the other tests honor `LOOPMAP_TEST_DEVICE`. `test_schedule_equivalence` **PASS on CPU only** and includes resume for plain/chunked/offload/SP: its `sp(P=2)` arm aborts on CUDA (tiny head geometry vs `ggml-cuda/fattn.cu:926`) and measures pose 1.9e-4 / depth 6.0e-4 / intrinsics 6.0e-3 on Vulkan against a CPU-calibrated 1e-4 tolerance. Both are the pre-existing limits recorded under P3 below, reproduced with every patch control arm OFF; the tolerance was NOT widened. Thread-count independence `--threads 1` vs `--threads 8` on the real f16 checkpoint is **bit-identical** for pose_enc / depth / points / c2w / intrinsics; `.stop.json` is written next to `.meta.json` (byte-identical). Final post-fix run (2026-12-16 evening, after the AMD-combine gating, atomic warning and test-hardening review fixes): `test_capi` **PASS** on real `loopmap-f16.gguf` with `cuda fast`, `vulkan fast`, `cuda parity` and `vulkan parity` |
 | direct `fa-f32acc` regression (`test_fa_f32acc`) | New `cpp_ggml/tests/test_fa_f32acc.cpp` (built by all three backends; run `build-<backend>/bin/test_fa_f32acc <device>`). 64-dim maskless GQA=1 long-key case (Q=2048, 16 heads, 8192 keys, stream-K sized so one block gets whole key ranges) vs exact double host reference: **CUDA ON max abs 1.032e-4, OFF 4.456e-2 (430x), ON/OFF max diff 5.108e-2 — PASS**; small Q=8/16/17/20/32/33/40/64 cover the ncols1 16/32/64 variants and the Q=16/17/32/33 switch boundaries, decode Q=1 covers the VEC path; **Vulkan fast ON/OFF 5.28e-3 / 5.28e-3** (fast fp16 output accumulator, `ACC_TYPE` scores only; max diff 3.9e-3) — PASS; **CPU 5.19e-6** — PASS. Error helpers now reject NaN/Inf instead of letting `std::max` swallow them; ON/OFF path assertions were added (CUDA Q>1 `ON <= OFF` and `ON/OFF > 0`, CUDA Q=1 identical, Vulkan differs, CPU identical) and the Vulkan/CPU thresholds were tightened to 2e-2/5e-3 and 2e-4. Added to CMake's test target list; no tolerance was relaxed to make it pass (the CUDA ON threshold sits ~48x above the measured ON floor and ~9x below the observed OFF drift; the `on_off > 1e-2` floor is ~5x below the measured 5.108e-2 diff). |
-| loop continuation (return_state / resume / continue_loop) | `LoopMapState` + `LoopMapRuntime::run_state`; C API `loopmap_run_frames_state` / `loopmap_run_images_state` / `loopmap_resume_frames` / `loopmap_ctx_set_max_steps` / `loopmap_ctx_set_decode_steps` / `loopmap_loop_state_*`; CLI `--save-state` / `--resume-state` / `--continue-steps` (v1 binary state file). Verified bit-exact vs an uninterrupted loop for plain, memory-efficient, host-offload and SP P=2 (`test_schedule_equivalence` resume rows), stop/past-stop semantics in `test_capi`, and CLI round-trips on the tiny model. |
-| gate matrix (parity profile) | 21 cells over the shipped set (3 backends × 2 tiers × 3 modes + tiny): **21/21 PASS**, final post-fix run **2026-12-16T21:29:25+08:00** on the rebuilt binaries (`gate/gate_matrix.md` records run time, profile and per-backend CLI sha256: cpu `c0c33d4d…`, cuda `c0201dc6…`, vulkan `f0aa02af…`; all 21 cell JSONs refreshed in the same run). The whole speed stack is enabled (F16 GEMM, fused q/k/v, native VISION rope, LayerScale fold, Vulkan dequant, patches 0009/0010/0011/0012, strided Q/K/V into flash attention). The directory still holds the nine historical q5_K cells; `gate_summary.json` filters them out of the shipped matrix; the q6_K cells were deleted with the tier |
-| gate matrix (FAST profile, `LOOPMAP_GATE_FAST=1`) | **21/21 PASS** over the shipped set, final post-fix run **2026-12-16T21:32:00+08:00** (`gate_fast/gate_matrix.md` records run time, profile and matching per-backend CLI sha256: cpu `c0c33d4d…`, cuda `c0201dc6…`, vulkan `f0aa02af…`; all 21 cell JSONs refreshed; the tiny row honors `LOOPMAP_GATE_FAST`). All six f16 GPU cells pass (`cuda-f16-{fixed,adaptive,firing}`, `vulkan-f16-{fixed,adaptive,firing}`), as do the q8_0, CPU and tiny cells. **No threshold was changed.** The two backends fix the fast profile's F16 error where it originates instead of paying for FP32 accumulation everywhere — see "Fast-profile alignment" and "Camera-head exact-F32 fix" below: on CUDA the encoder runs exact (mul_mat/softmax) attention with FP32 GEMMs, its once-per-inference linears keep FP32 accumulation, the recurrent `agg.` linears stay on FP16 accumulation and the camera head (`cam.`) runs exact F32; on Vulkan the encoder and camera-head (`bb.`, `cam.`) F16 linears select the f32acc coopmat pipeline and flash attention selects the f32acc score/softmax shader (the fp16 output accumulator stays `FLOAT_TYPE`; parity's `GGML_VK_DISABLE_F16` uses the all-float shader). Cost: CUDA f16 ~270 ms, Vulkan ~291 ms (see the latency section). **Post-fix runs 21:29–21:32: 21/21 PASS on both profiles** (the S=2 gate uses the plain schedule, so the ME global-block fix is not exercised by these cells; its evidence is the `test_fa_f32acc` test and TDX reruns below) |
-| tier-matched gate layer | **9/9 PASS** on the fresh landed run (`gate_quant_tier_matched.md`, 2026-12-15 22:35 on the camera-head-fixed binaries; q8_0 cells compared against torch running the *same* dequantized GGUF weights, K_stop equal in all 9). The historical 18-row file including the removed q5_K rows is kept as `gate_quant_tier_matched_with_q5_K_history.{md,json}`. A fresh run defaults to `--tiers q8_0` |
-| official ETH3D dense-n-view bench, both runtimes | 130 sets × 2 views, 512×336, seed 777, official sampling + metric code vendored under `scripts/vendor/mapanything_min` (extracted from facebookresearch/map-anything @ `3d10cf7`, numpy-2 `np.linalg.linalg` shim applied in-process; no submodule). **Current reading (2026-12-15 evening: torch bf16 autocast with TF32 OFF — torch's own default and the C++ exact-FP32 cuBLAS policy — against the fast profile `--cpp-fast` on the camera-head-fixed binaries, `bench_official_eth3d_{cuda,vulkan}_{f16,q8_0}.md`, sidecars carry `"torch_tf32": false`):** torch `pose_auc_5` **89.846**; C++ **89.692 (CUDA f16) / 89.846 (CUDA q8_0) / 89.692 (Vulkan f16) / 90.154 (Vulkan q8_0)** — differences **−0.154 / 0.000 / −0.154 / +0.308** points, with 8–11 of 130 per-set AUCs flipping (per-set AUC is quantised to 20 points for 2 views; one set = 0.154 on the mean). Largest continuous-metric |diff|: **0.0041** (CUDA q8_0 `ray_dirs_err_deg`), **0.0031** (CUDA f16 inlier), **0.0037** (Vulkan f16 `ray_dirs_err_deg`), **0.0092** (Vulkan q8_0 `ray_dirs_err_deg`; all other metrics ≤ 0.0034). K_stop equal **125/130 (CUDA f16), 126/130 (CUDA q8_0), 126/130 (Vulkan f16), 125/130 (Vulkan q8_0)**. **Historical rows below**: the earlier 86.462 torch / 86.615–87.538 C++ table was measured with TF32 on for torch and F16 compute for the camera head; the TF32-policy mismatch and the camera-head F16 root cause are recorded in "Fast-profile alignment" and "Camera-head exact-F32 fix" below, and the parity-profile `bench_official_eth3d.md` is a pre-camera-fix record |
+| loop continuation (return_state / resume / continue_loop) | `LoopMapState` + `LoopMapRuntime::run_state`; C API `loopmap_run_frames_state` / `loopmap_run_images_state` / `loopmap_resume_frames` / `loopmap_ctx_set_max_steps` / `loopmap_ctx_set_decode_steps` / `loopmap_loop_state_*`; CLI `--save-state` / `--resume-state` / `--continue-steps` (v2 binary state file `LMAPST02` with schedule settings + sparse sessions; v1 remains readable). Verified bit-exact vs an uninterrupted loop for plain, memory-efficient, host-offload, SP P=2 and single/in-process-SP sparse (`test_schedule_equivalence` resume rows), stop/past-stop semantics in `test_capi`, and CLI round-trips on the tiny model. |
+| gate matrix (parity profile) | 21 cells over the shipped set (3 backends × 2 tiers × 3 modes + tiny): **21/21 PASS**, final run **2026-12-17T16:28:12+08:00** on the W8A16-resident build (`gate/gate_matrix.md` records run time, profile and per-backend CLI sha256: cpu `c9bf7261…`, cuda `df5489d3…`, vulkan `61c2cb08…`; all 21 cell JSONs refreshed in the same run, including the rebuilt tiny fixture's fresh reference). The whole speed stack is enabled (F16 GEMM, fused q/k/v, native VISION rope, LayerScale fold, Vulkan dequant, patches 0009/0010/0011/0012, strided Q/K/V into flash attention). The nine historical q5_K cells were deleted in the 2026-12-17 cleanup (like the q6_K cells); `gate_summary.json` still filters by shipped tier |
+| gate matrix (FAST profile, `LOOPMAP_GATE_FAST=1`) | **21/21 PASS** over the shipped set, final run **2026-12-17T16:31:10+08:00** (`gate_fast/gate_matrix.md` records run time, profile and matching per-backend CLI sha256: cpu `c9bf7261…`, cuda `df5489d3…`, vulkan `61c2cb08…`; all 21 cell JSONs refreshed; the tiny row honors `LOOPMAP_GATE_FAST` and uses the rebuilt fixture). All six f16 GPU cells pass (`cuda-f16-{fixed,adaptive,firing}`, `vulkan-f16-{fixed,adaptive,firing}`), as do the q8_0, CPU and tiny cells. **No threshold was changed.** The two backends fix the fast profile's F16 error where it originates instead of paying for FP32 accumulation everywhere — see "Fast-profile alignment" and "Camera-head exact-F32 fix" below: on CUDA the encoder runs exact (mul_mat/softmax) attention with FP32 GEMMs, its once-per-inference linears keep FP32 accumulation, the recurrent `agg.` linears stay on FP16 accumulation and the camera head (`cam.`) runs exact F32; on Vulkan the encoder and camera-head (`bb.`, `cam.`) F16 linears select the f32acc coopmat pipeline and flash attention selects the f32acc score/softmax shader (the fp16 output accumulator stays `FLOAT_TYPE`; parity's `GGML_VK_DISABLE_F16` uses the all-float shader). Cost: CUDA f16 ~270 ms, Vulkan ~291 ms (see the latency section). **Runs 16:28:12 (parity) / 16:31:10 (fast): 21/21 PASS on both profiles** (the S=2 gate uses the plain schedule, so the ME global-block fix is not exercised by these cells; its evidence is the `test_fa_f32acc` test and TDX reruns below) |
+| tier-matched gate layer | **9/9 PASS** on the fresh landed run (`gate_quant_tier_matched.md`, 2026-12-15 22:35 on the camera-head-fixed binaries; q8_0 cells compared against torch running the *same* dequantized GGUF weights, K_stop equal in all 9). The historical 18-row file including the removed q5_K rows was deleted in the 2026-12-17 cleanup. A fresh run defaults to `--tiers q8_0` |
+| official ETH3D dense-n-view bench, both runtimes | 130 sets × 2 views, 512×336, seed 777, official sampling + metric code vendored under `scripts/vendor/mapanything_min` (extracted from facebookresearch/map-anything @ `3d10cf7`, numpy-2 `np.linalg.linalg` shim applied in-process; no submodule). **Current reading (2026-12-15 evening: torch bf16 autocast with TF32 OFF — torch's own default and the C++ exact-FP32 cuBLAS policy — against the fast profile `--cpp-fast` on the camera-head-fixed binaries, `bench_official_eth3d_{cuda,vulkan}_{f16,q8_0}.md`, sidecars carry `"torch_tf32": false`):** torch `pose_auc_5` **89.846**; C++ **89.692 (CUDA f16) / 89.846 (CUDA q8_0) / 89.692 (Vulkan f16) / 90.154 (Vulkan q8_0)** — differences **−0.154 / 0.000 / −0.154 / +0.308** points, with 8–11 of 130 per-set AUCs flipping (per-set AUC is quantised to 20 points for 2 views; one set = 0.154 on the mean). Largest continuous-metric |diff|: **0.0041** (CUDA q8_0 `ray_dirs_err_deg`), **0.0031** (CUDA f16 inlier), **0.0037** (Vulkan f16 `ray_dirs_err_deg`), **0.0092** (Vulkan q8_0 `ray_dirs_err_deg`; all other metrics ≤ 0.0034). K_stop equal **125/130 (CUDA f16), 126/130 (CUDA q8_0), 126/130 (Vulkan f16), 125/130 (Vulkan q8_0)**. **Historical rows below**: the earlier 86.462 torch / 86.615–87.538 C++ table was measured with TF32 on for torch and F16 compute for the camera head; the TF32-policy mismatch and the camera-head F16 root cause are recorded in "Fast-profile alignment" and "Camera-head exact-F32 fix" below, and the parity-profile `bench_official_eth3d.md` was a pre-camera-fix record (130-set files deleted in the 2026-12-17 cleanup) |
 | one-click launcher | `run_loopmap_ggml.sh` (`build` / `convert` / `infer` / `gate` / `stage` / `bench` / `patches`), smoke-tested end to end on the tiny model; `../run_loopmap_recon.sh` at the repository root is the one click for a fresh clone (environment → submodules + patch stack → build → models → ETH3D data → reconstruction alignment → replay GUI) |
 | Python-side suite (untouched, as the plan requires) | `python -m pytest -m 'not cuda' -p no:randomly` → **109 passed, 31 skipped, 3 deselected** (36 s) on an idle box (re-run 2026-12-15); `ruff check` and `ruff format --check` clean over the repo minus the vendored ggml. Two **pre-existing** flakes in `tests/test_sequence_parallel.py`, neither touched by this work: (a) `pytest-randomly` with `--randomly-seed=777` hangs at teardown (a spawned gloo rank never exits); (b) `test_cpu_gloo_sequence_parallel_matches_single_rank[3-True-1e9-False]` asserts `proc.exitcode == 0` after `proc.join(timeout=60)`, so it FAILS with `rank exited with None` whenever the box is busy — measured: it failed once while `bench_patches.py` was saturating all 32 cores, and passes on an idle box. Python package and tests are untouched by this work, so per the plan it is recorded, not fixed on the C++ side. |
 | P2 memory-efficient schedule | see below |
@@ -213,9 +427,10 @@ full record):
 - **q5_K** passed the gate matrix (9/9 at its own ~3x-floor tolerances) but
   lost 5.2-5.4 points of `pose_auc_5` on both backends (12.5 under parity) and
   ran two extra passes, so it was not worth shipping either. Its support was
-  removed on 2026-12-14; its historical evidence stays under
-  `benchmarks/results/` (`tier_attribution.md`,
-  `weight_error_budget_q5_K.json`, `gate/*q5_K*.json`, `bench_*q5_K*`).
+  removed on 2026-12-14; its historical evidence (`tier_attribution.*`,
+  `weight_error_budget_q5_K.json`, `quant_tier_probe_q5_K.json`,
+  `gate*/*q5_K*`, `bench_*q5_K*`) was deleted in the 2026-12-17 cleanup and
+  the removed-tier record is in `models/MODEL_CARDS.md`.
 
 **No tolerance was widened anywhere.** The shipped set is **f16 / q8_0 /
 tiny-f32** and the matrix is **21/21 PASS**.
@@ -226,9 +441,9 @@ tiny-f32** and the matrix is **21/21 PASS**.
 against torch running the **same** dequantized weights — **9/9 PASS** on the
 2026-12-15 22:35 run (final binaries, signal max rel 2.86e-2 to 4.33e-2 against
 q8_0's 3.0e-1 tolerance, K_stop equal in every row). The historical 18-row
-file that also carried the removed q5_K rows is kept as
-`gate_quant_tier_matched_with_q5_K_history.{md,json}`. The q6_K rows were
-deleted with the tier. The signal tolerance each row landed with is its
+file that also carried the removed q5_K rows was deleted in the 2026-12-17
+cleanup, like the q6_K rows. The signal tolerance each row landed with is
+its
 tier's own value from `cmp_gate_loopmap.TOL`, never a new number. The
 f32-reference matrix above is kept exactly as it was. A fresh run defaults to
 `--tiers q8_0`.
@@ -276,9 +491,10 @@ torch CPU 22328.1 ms (0.808x).
 Both pass counts are written into every evidence file (`executed_steps` /
 `torch_executed_steps`). The **tier-matched** protocol (`--torch-tier-gguf`,
 torch running the tier's own dequantized weights) is unchanged, and its landed
-f16 / q8_0 files from the 20:56 session are kept
-(`bench_latency_{cuda,vulkan}_{f16,q8_0}_fast_tiermatched.json`) as the earlier
-historical record; they were not re-measured in this session.
+f16 / q8_0 files from the 20:56 session
+(`bench_latency_{cuda,vulkan}_{f16,q8_0}_fast_tiermatched.json`) were the
+earlier historical record; they were deleted in the 2026-12-17 cleanup and
+were not re-measured in that session.
 
 **The numbers moved because the fast defaults changed twice on 2026-12-15.**
 The previous 251.7 / 252.8 / 286.2 / 285.6 ms numbers came from the
@@ -458,9 +674,10 @@ arm but the net is −1, 0, −1, +2 sets). The continuous metrics agree to
 PASS** (no threshold touched); `test_capi` passes on the tiny GGUF and on the
 real `loopmap-f16.gguf` with `cuda fast` / `vulkan fast` (optional
 `[device] [parity|fast]` arguments). The earlier 2026-12-15 01:xx official table and the
-`tier_attribution.md` q8_0 rows (86.462-torch TF32-on, camera-head F16) are
-kept as the historical record of those sessions; the matched table above is
-the current reading.
+`tier_attribution.md` q8_0 rows (86.462-torch TF32-on, camera-head F16) were
+the historical record of those sessions (all 130-set 2-view files were
+deleted in the 2026-12-17 cleanup); the matched table above is the current
+reading.
 
 ### q5_K: the tier's two extra passes, not its kernels
 
@@ -668,8 +885,9 @@ already at its tier's ceiling.
 the landed row to every printed digit (`bench_official_eth3d_cuda_f16_xval.md`:
 86.461538 / 86.461538, `ray_dirs_err_deg` diff 1.0273e-2), and the tier-matched
 torch arm returned 80.923077 in all four q5_K runs and 86.923077 in all three
-q8_0 runs. Full write-up: [`tier_attribution.md`](tier_attribution.md),
-[`tier_attribution.json`](tier_attribution.json).
+q8_0 runs. Full write-up: the historical 130-set tier-attribution files
+(`tier_attribution.{md,json}`) were deleted in the 2026-12-17 cleanup; the
+removed-tier record is in `../../models/MODEL_CARDS.md`.
 
 **Measurement configuration (timing vs accuracy).** The **timing** torch arm
 runs the official timing configuration: bf16 autocast **and** TF32 for the FP32
@@ -903,14 +1121,14 @@ would otherwise differ, which is what makes fused and unfused bit-identical.
 
 | item | evidence |
 |---|---|
-| official ETH3D dense-n-view bench, both runtimes | `bench_official_eth3d.md`: 130 sets x 2 views, 512x336, seed 777, both sides f32; the 7 continuous metrics agree to <= 4.7e-4, `pose_auc_5` differs by 0.15 points. The plan's criterion is "both sides differ by < 1e-2": **the seven continuous metrics meet it, `pose_auc_5` does not** — it is a thresholded metric (a pose counts only if it is within 5 degrees), so one scene flipping across the threshold moves it by 0.15 points. `metric_scale_abs_rel` is N/A because LoopMap has no metric-scale head. Recorded as measured, not smoothed. |
+| official ETH3D dense-n-view bench, both runtimes (retired) | `bench_official_eth3d.md` (deleted in the 2026-12-17 cleanup): 130 sets x 2 views, 512x336, seed 777, both sides f32; the 7 continuous metrics agree to <= 4.7e-4, `pose_auc_5` differs by 0.15 points. The plan's criterion is "both sides differ by < 1e-2": **the seven continuous metrics meet it, `pose_auc_5` does not** — it is a thresholded metric (a pose counts only if it is within 5 degrees), so one scene flipping across the threshold moves it by 0.15 points. `metric_scale_abs_rel` is N/A because LoopMap has no metric-scale head. Recorded as measured, not smoothed. |
 | paper protocol (arXiv:2612.10865) | **Full 23-dataset paper aggregate not reproducible from public artifacts** (exact view selection unpublished; only 3 of 23 datasets have official MapAnything WAI test data). **Aligned check (2026-12-16, post-fix rerun of all seven TDX files with provenance)**: upstream-bit-identical WAI preprocessing for TAv2 WB (512x512/cov0.25/mask+percentile), ScanNet++ v2 (512x336/cov0.25/rendered_depth+nan_to_num) and ETH3D (512x336/cov0.025); the 10 paper count slots 2–128 are enumerated with the >=1/3-scene rule over all downloaded scenes (ETH3D 13, TAv2 WB 3, ScanNet++ 1; ETH3D skips 48/64/96/128 and records them in JSON `skipped_views`); adaptive 2–32, fixed K=4 and full 2–128 fixed K=1 runs with torch vs C++ CUDA/Vulkan. Still 1 paired set per (scene,count) and 23 datasets unavailable; the CUDA long-sequence flash-attn residual is fixed by the F32 VKQ accumulator (`fa-f32acc`), and the Vulkan ME global block follows `fa_acc32()` (F32 score/softmax shader; fp16 output accumulator stays `FLOAT_TYPE`) — see "Paper TDX large-scene dataset check (2026-12-16)" below. |
-| real-scene reconstruction comparison | `recon_comparison.md` + `benchmarks/charts/recon_{depth,pointcloud,metrics}_comparison.png`: ETH3D `courtyard`, window [5,0], 512x336, avg_dis scale-aligned. AbsRel 0.007278 (torch) / 0.007247 (cpp), fscore 0.983082 / 0.982983, pose diff 0.0236 deg / 0.000333 m |
-| official ETH3D bench, **FAST profile** (the configuration the speed claim uses) | `bench_official_eth3d_{cuda,vulkan}_{f16,q8_0}.md`, produced with `--cpp-fast` so the C++ arm runs `--no-f32-accuracy`, i.e. the SAME profile `bench_latency.py` measures. 130 sets × 2 views, 512×336, seed 777, against the official bf16 torch arm with **TF32 off** (the accuracy default). Final 2026-12-15 evening run (camera-head exact-F32 fix): `pose_auc_5` torch **89.846** vs cpp **89.692 (CUDA f16) / 89.846 (CUDA q8_0) / 89.692 (Vulkan f16) / 90.154 (Vulkan q8_0)** — differences −0.154 / 0.000 / −0.154 / +0.308 points; max continuous |diff| 0.0041 (CUDA q8_0 `ray_dirs_err_deg`), 0.0031 (CUDA f16 inlier), 0.0037 (Vulkan f16 `ray_dirs_err_deg`), 0.0092 (Vulkan q8_0 `ray_dirs_err_deg`); K_stop equal 125/130, 126/130, 126/130, 125/130. The earlier 2026-12-15 01:49-02:25 table (torch 86.462 with TF32 on vs cpp 86.615 / 86.923 / 86.308 / 87.538, K_stop 124/123/123/122) was the pre-camera-head-fix / TF32-on record and is superseded; see "Camera-head exact-F32 fix (2026-12-15 evening)". Without `--cpp-fast` the script measures the PARITY profile, which is a different configuration and must not be quoted against the speed table |
+| real-scene reconstruction comparison | `recon_comparison.md` + `benchmarks/charts/recon_{depth,pointcloud}_comparison.png`: ETH3D `courtyard`, window [5,0], 512x336, avg_dis scale-aligned. AbsRel 0.007278 (torch) / 0.007247 (cpp), fscore 0.983082 / 0.982983, pose diff 0.0236 deg / 0.000333 m (the old `recon_metrics_comparison.png` from the retired 130-set table was deleted in the 2026-12-17 cleanup) |
+| official ETH3D bench, **FAST profile** (the configuration the speed claim uses) | `bench_official_eth3d_{cuda,vulkan}_{f16,q8_0}.md` (130-set files deleted in the 2026-12-17 cleanup), produced with `--cpp-fast` so the C++ arm runs `--no-f32-accuracy`, i.e. the SAME profile `bench_latency.py` measures. 130 sets × 2 views, 512×336, seed 777, against the official bf16 torch arm with **TF32 off** (the accuracy default). Final 2026-12-15 evening run (camera-head exact-F32 fix): `pose_auc_5` torch **89.846** vs cpp **89.692 (CUDA f16) / 89.846 (CUDA q8_0) / 89.692 (Vulkan f16) / 90.154 (Vulkan q8_0)** — differences −0.154 / 0.000 / −0.154 / +0.308 points; max continuous |diff| 0.0041 (CUDA q8_0 `ray_dirs_err_deg`), 0.0031 (CUDA f16 inlier), 0.0037 (Vulkan f16 `ray_dirs_err_deg`), 0.0092 (Vulkan q8_0 `ray_dirs_err_deg`); K_stop equal 125/130, 126/130, 126/130, 125/130. The earlier 2026-12-15 01:49-02:25 table (torch 86.462 with TF32 on vs cpp 86.615 / 86.923 / 86.308 / 87.538, K_stop 124/123/123/122) was the pre-camera-head-fix / TF32-on record and is superseded; see "Camera-head exact-F32 fix (2026-12-15 evening)". Without `--cpp-fast` the script measures the PARITY profile, which is a different configuration and must not be quoted against the speed table |
 | two-sided speed | Interleaved arms, S=2 @ 336x512, min-of-N x rounds, clocks sampled (`bench_latency*.json`, session 2026-12-15 22:56-23:01 on the final camera-head-fixed binaries; GPU guard: only NX display pid 4158 before/after). The requirement is "faster than the official pytorch-cuda arm" on **both** GPU backends and **both** shipped tiers, against the **official bf16 autocast** path (`loopmap/models/loopmap.py:552` — what `LoopMap.forward` actually runs on CUDA). The current two-protocol table is in "What was tried for speed" above. Adaptive: CUDA f16 1.144x, CUDA q8_0 1.142x, Vulkan f16 1.064x, Vulkan q8_0 1.059x; pinned to 11 passes: 1.142x / 1.141x / 1.063x / 1.057x, with 11 passes on both arms in every cell. **CPU: 27625.6 ms vs torch CPU 22328.1 ms = 0.808x** (torch has no Vulkan backend, so the Vulkan arm is measured against torch on CUDA; CPU torch is f32 math either way). CPU is recorded, not in the requirement. |
-| fast-profile gate cells, shipped default | **21/21 PASS on the fast profile**, final post-fix run 2026-12-16T21:32:00+08:00 (tiny row honors `LOOPMAP_GATE_FAST`; evidence in `gate_fast/gate_matrix.md`). CUDA runs exact attention with FP32 GEMMs on the encoder blocks (24 blocks, once per inference), FP32 accumulation on the once-per-inference linears, keeps `agg.` on FP16 accumulation and runs the camera head (`cam.`) on exact F32 since the evening fix; Vulkan enables the f32acc coopmat pipeline for encoder (`bb.`) and camera-head (`cam.`) linears plus the f32acc flash score/softmax shader (the fp16 output accumulator remains `O_TYPE=FLOAT_TYPE`). No threshold was touched. Alternatives measured and rejected on speed: CUDA full F32 accumulation + exact attention everywhere 647 ms (0.48x); Vulkan f32acc on every linear 353 ms (0.87x); F16 weights with TF32 compute 659 ms (0.47x). Full table, the correction of the earlier ACC32 note and the camera-head root cause are in "Fast-profile alignment" / "Camera-head exact-F32 fix" above |
-| gate matrix after P1/P2/P3 | 21 cells over the shipped set, re-run on all three backends with the **rebuilt** final binaries: **21/21 PASS** (the nine historical q5_K rows stay in `gate/` as evidence and are not counted) |
-| quantized-tier gate, tier-matched reference | `gate_quant_tier_matched.md`: **9/9 PASS** on the fresh landed q8_0 run (2026-12-15 22:35, final binaries; K_stop equal in all 9); the historical 18-row run with the removed q5_K rows is kept as `gate_quant_tier_matched_with_q5_K_history.{md,json}`. A fresh run defaults to `--tiers q8_0` |
+| fast-profile gate cells, shipped default | **21/21 PASS on the fast profile**, final run 2026-12-17T16:31:10+08:00 (tiny row honors `LOOPMAP_GATE_FAST`; evidence in `gate_fast/gate_matrix.md`, binaries cpu `c9bf7261…` / cuda `df5489d3…` / vulkan `61c2cb08…`). CUDA runs exact attention with FP32 GEMMs on the encoder blocks (24 blocks, once per inference), FP32 accumulation on the once-per-inference linears, keeps `agg.` on FP16 accumulation and runs the camera head (`cam.`) on exact F32 since the evening fix; Vulkan enables the f32acc coopmat pipeline for encoder (`bb.`) and camera-head (`cam.`) linears plus the f32acc flash score/softmax shader (the fp16 output accumulator remains `O_TYPE=FLOAT_TYPE`). No threshold was touched. Alternatives measured and rejected on speed: CUDA full F32 accumulation + exact attention everywhere 647 ms (0.48x); Vulkan f32acc on every linear 353 ms (0.87x); F16 weights with TF32 compute 659 ms (0.47x). Full table, the correction of the earlier ACC32 note and the camera-head root cause are in "Fast-profile alignment" / "Camera-head exact-F32 fix" above |
+| gate matrix after P1/P2/P3 | 21 cells over the shipped set, re-run on all three backends with the **rebuilt** final binaries: **21/21 PASS** (the nine historical q5_K rows were deleted in the 2026-12-17 cleanup) |
+| quantized-tier gate, tier-matched reference | `gate_quant_tier_matched.md`: **9/9 PASS** on the fresh landed q8_0 run (2026-12-15 22:35, final binaries; K_stop equal in all 9); the historical 18-row run with the removed q5_K rows was deleted in the 2026-12-17 cleanup. A fresh run defaults to `--tiers q8_0` |
 | **multi-scene reconstruction alignment + replay GUI** | `recon_alignment.md` / `.json`: 13 ETH3D scenes × 6 views, torch vs `cpp-f16-cuda` / `cpp-q8_0-cuda` / `cpp-f16-vulkan` / `cpp-q8_0-vulkan`, every depth and cloud metric plus the direct arm-vs-arm rows and both arms' `K_stop` per scene. Viewer site: `benchmarks/recon_site` (one GLB per arm and per decoded pass). One click from a fresh clone: `../run_loopmap_recon.sh` |
 | per-stage alignment (plan P0.3) | `stage_alignment.md`: **125/125 PASS** across token / rope / cached / camera / depth, 10 tensors bit-identical, every element count matching |
 | paper TDX large-scene dataset check (aligned 2026-12-16, all sweeps re-run post-fix with provenance) | Official MapAnything WAI data (`facebook/map-anything-benchmarking`), all downloaded scenes through the paper count-slot 2–128 protocol and >=1/3-scene rule: ETH3D 13 scenes (14–76 frames, qualifies 2–32 = 66 sets/arm; 48/64/96/128 recorded in JSON `skipped_views`), TAv2 WB 3 scenes (DesertGasStation/OldScandinavia/PolarSciFi 226/718/532, all 10 counts = 30 sets/arm), ScanNet++ v2 1 scene (`95b9971d01`, 541, all 10 counts = 10 sets/arm); zero arm failures. Dataset preprocessing is bit-identical to upstream WAI classes (single-sample max diff 0.0 on images/depth/pose/intrinsics/pts3d/valid_mask/mask/flags). **Adaptive 2–32 (post-fix):** ScanNet++ K_stop 5/6 CUDA, 5/6 Vulkan, aggregate AUC@5 diff 0.124/0.014; TAv2 K_stop 14/18 both, aggregate AUC@5 diff 1.431/1.536 (OldScandinavia adaptive sensitivity). **Fixed K=4 (post-fix):** K 18/18 and 6/6; aggregate AUC@5 diff TAv2 0.022/0.008, ScanNet++ 0.036/0.001. **Full 2–128 fixed K=1 (post-fix):** TAv2 aggregate AUC@5 diff 0.003/0.269, ScanNet++ 0.032/0.017, ETH3D 0.184/0.032; zero failures. The CUDA long-sequence ME-flash drift is fixed by the F32 VKQ accumulator (`fa-f32acc`); Vulkan ME global follows `fa_acc32()` (score/softmax shader; fp16 output accumulator stays `FLOAT_TYPE`). Full tables and honest limits below. |
