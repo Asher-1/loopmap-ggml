@@ -596,23 +596,88 @@ scale) is ~3x the measured f32 rounding floor of this run, calibrated the same
 way the gate floors are. Do not widen it to make a stage pass: a real stage bug
 shows up as a whole-tensor mismatch, not as a 1e-6 relative drift.
 
-## Unified schedule alignment (upstream 08f4522)
+## Unified schedule alignment (upstream 08f4522 + 7b8a2a7)
+
+**Upstream sync status (2026-12-18, through `7b8a2a7`).** The Python reference
+tree is synced to `facebookresearch/loopmap` main `7b8a2a7` (`08f4522` + six
+commits: `1e0c48f` SM100 Blackwell Triton k-means `BLOCK_CLUSTERS=64` fix,
+behavior-preserving validation refactors `a0824cc`, `75a4c76`, `b5892f3`,
+`6db89ea`, and `7b8a2a7` multi-hardware accelerated inference across NVIDIA
+CUDA, AMD ROCm, Intel XPU, Apple MPS/MLX, and CPU). `git diff upstream/main --
+. ':!cpp_ggml'` contains only the fork integration files (`.gitignore`,
+`.gitmodules`, `.vscode/settings.json`, `AGENTS.md`, `README.md`, `ruff.toml`,
+`run_loopmap_recon.sh`). `1e0c48f` is Triton-only: the C++ host k-means in
+`src/sparse_attn.cpp` has no Triton `tl.atomic_add` kernel and needs no change;
+`7b8a2a7`'s new `loopmap/mlx/*`, `loopmap/models/accelerated/pytorch_ops.py`,
+`loopmap/models/_device.py`, ROCm/XPU Triton gating, compute-dtype matrix,
+W8A16 FP16 bias cache, portable PyTorch accelerated path, and
+`closed_form_inverse_se3` MPS inverse fix are Python/PyTorch/MLX
+implementation details. Its C++-relevant semantic changes are implemented in
+`src/schedule.cpp`, `src/backend.cpp`, `src/cli.cpp`, and `src/capi.cpp`:
+
+* **CPU explicit accelerate is allowed.** Upstream 7b8a2a7 resolves explicit
+  `balanced|sparse|low_vram` on CPU through its portable PyTorch backend; the
+  native ggml accelerated path plays that role in C++ and now succeeds on CPU.
+  `accelerate=auto` still resolves `off` on CPU, single-process CPU memory
+  `auto` stays `off`, and W8A16 stays off on CPU.
+* **Metal unified-memory policy.** Metal is an accelerator with unified memory
+  (the native counterpart of upstream MPS). `memory_efficient=auto` keeps
+  chunks 65536 (low_vram pairing 16384) and W8A16, but disables host offload
+  (`host_offload_above_patches=-1`) for both auto pairings. Explicit memory
+  presets and explicit threshold overrides keep their values.
+* **Accelerate backend selector (`auto|triton|pytorch`).** New
+  `ScheduleOptions::accelerate_backend` / `ResolvedSchedule::accelerate_backend`
+  (`--accelerate-backend`, `loopmap_options_set_accelerate_backend`). The
+  native runtime has one accelerated implementation, so `auto`/`pytorch`
+  resolve to `native` on every backend; `triton` is accepted only on the
+  CUDA/Vulkan GPU class and rejected on CPU/Metal (matching upstream's
+  CPU/MPS rejection of Triton). Inactive acceleration resolves `off`.
+* **Backend profiles and auto selection.** `backend_profile()` classifies
+  ggml names into CPU/CUDA/Vulkan/Metal (`accelerator`, `unified_memory`,
+  `triton_capable`), and `backend_auto_order()` / `select_auto_backend_kind()`
+  define and drive the native auto priority `CUDA -> Metal -> Vulkan -> CPU`
+  (upstream `default_device()` priority mapped onto native backends: CUDA ~=
+  cuda, Metal on Apple ~= mps, Vulkan = non-NVIDIA GPU / upstream xpu/ROCm
+  class, CPU = CPU; MLX is Python-only). These helpers are pure and unit
+  tested across all availability combinations.
+* **Verification:** Python `pytest -m 'not cuda' -p no:randomly` -> **121
+  passed, 33 skipped, 11 deselected** (55.4 s, clean idle rerun); `ruff check`
+  and `ruff format --check` clean on `loopmap tests demo scripts`; C++
+  `test_schedule_options` PASS (backend profiles/auto order, CPU explicit
+  accelerate, Metal unified-memory offload, backend selector), `test_capi`
+  tiny CPU PASS (explicit CPU accelerate load + fixed-budget run finite,
+  backend=`pytorch` loads, backend=`triton` fails with a diagnostic), CPU
+  `test_s2_independence`, `test_schedule_equivalence`, `test_sp_dist`,
+  `test_fa_f32acc` PASS; `verify_ggml_patch_stack.sh` PASS. CLI smoke on the
+  tiny 64x64 fixture: `--device cpu --accelerate balanced` loads and runs
+  bit-identically to plain (`pose_enc/depth/points` max abs diff 0.0);
+  `--accelerate-backend triton` exits 1 with the CUDA/Vulkan-class error.
+  Pinned third-party versions are unchanged: ggml submodule `v1.2.0`
+  (`4b32604`; latest tag `v1.3.0` intentionally pinned; 4-patch stack
+  verified), map-anything `3d10cf7`. Gate matrices keep the 2026-12-17
+  gate-run binary sha256 values; 7b8a2a7 changes only schedule/CLI/API
+  selection, not numerical kernels, so the recorded 21/21 parity, 21/21 fast,
+  and 24/24 schedule gates remain valid.
 
 * **Preset resolution is shared and testable.** `src/schedule.cpp` resolves
-  `accelerate` (`auto|balanced|sparse|low_vram|off`) and `memory_efficient`
-  (`auto|on|offload|low_vram|off`) for CLI and C API exactly like upstream
+  `accelerate` (`auto|balanced|sparse|low_vram|off`), `memory_efficient`
+  (`auto|on|offload|low_vram|off`), and `accelerate_backend`
+  (`auto|triton|pytorch`) for CLI and C API exactly like upstream
   `resolve_accelerated` / `resolve_memory_efficient` / `LoopMapper.__init__`,
-  with one deliberate extension: ggml has no Triton requirement, so `auto`
-  acceleration resolves `balanced` on every GPU backend (CUDA/Vulkan/Metal) and
-  `off` on CPU. Explicit GPU-only presets fail on CPU (C API `loopmap_load`
-  returns NULL and sets last_error). `sequence_parallel` requires memory
-  efficiency. `accelerate` on with `memory_efficient=off` uses the single-tile
-  chunked inventory (`chunk_tokens<=0` expands to `max(8192, local tokens)`),
-  matching upstream `unchunked_memory_for_tokens`. `test_schedule_options`
-  locks the whole matrix down. `RuntimeOptions` constructed directly keeps the
-  legacy defaults (`memory_efficient=false`, `accelerated=false`,
-  `quantize_weights=false`; `retained_outputs=-1` auto is the one default that
-  moved) so old C++ tests stay on the plain graph unless they set it.
+  with the C++ native mapping: `auto` acceleration resolves `balanced` on
+  every accelerator backend (CUDA/Vulkan/Metal) and `off` on CPU; explicit
+  presets are accepted on CPU (native portable path, upstream 7b8a2a7); Metal
+  auto memory disables host offload (`-1`) while explicit memory presets keep
+  preset values; `auto`/`pytorch` backend selector resolves `native` on all
+  backends and `triton` only on CUDA/Vulkan. `sequence_parallel` requires
+  memory efficiency. `accelerate` on with `memory_efficient=off` uses the
+  single-tile chunked inventory (`chunk_tokens<=0` expands to
+  `max(8192, local tokens)`), matching upstream `unchunked_memory_for_tokens`.
+  `test_schedule_options` locks the whole matrix down. `RuntimeOptions`
+  constructed directly keeps the legacy defaults (`memory_efficient=false`,
+  `accelerated=false`, `quantize_weights=false`; `retained_outputs=-1` auto
+  is the one default that moved) so old C++ tests stay on the plain graph
+  unless they set it.
 * **Defaults changed on GPU.** CLI/C API default `accelerate=auto`,
   `memory_efficient=auto` resolves on CUDA/Vulkan to accelerated `balanced` +
   chunked/offload ME + W8A16 (`432` trunk linears via
@@ -671,7 +736,11 @@ shows up as a whole-tensor mismatch, not as a 1e-6 relative drift.
   than torch's Philox stream: sampled masks differ from torch, so exact K_stop
   is not guaranteed on arbitrary frames even though the gate's three modes
   matched; the `sparse` gate tier (measured over CUDA/Vulkan × profiles × modes
-  with budget=0.5, min_sampled_keys=64) is the regression floor. Warm-start
+  with budget=0.5, min_sampled_keys=64) is the regression floor. Upstream
+  `1e0c48f` caps Triton `BLOCK_CLUSTERS` at 64 on SM100+ to avoid a Triton 3.5
+  `tl.atomic_add` miscompile; that is a kernel workaround, not an algorithm
+  change (the C++ host k-means computes exact cluster sums and is unaffected).
+  Warm-start
   centroids live in `LoopMapState`; state files are v2 (`LMAPST02`) and v1 is
   still readable. In-process SP restores all ranks' sessions, and multi-process
   `--num-gpus` resume now exports/imports each rank's session through the

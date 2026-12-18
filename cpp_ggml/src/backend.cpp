@@ -1,6 +1,7 @@
 #include "backend.hpp"
 #include "common.hpp"
 #include "ggml-cpu.h"
+#include "schedule.hpp"
 
 #include <cstdio>
 #include <cstdlib>
@@ -182,21 +183,26 @@ Backend init_backend(const BackendOptions& opts) {
     ggml_backend_t gpu = nullptr;
 
     if (want.empty() || want == "auto" || want == "gpu") {
-        // auto pick order: CUDA -> Metal -> Vulkan -> CPU
-        if ((gpu = try_cuda())) {
-            b.handle = gpu;
-            b.name = "CUDA0";
-            return b;
-        }
-        if ((gpu = try_metal())) {
-            b.handle = gpu;
-            b.name = "Metal";
-            return b;
-        }
-        if ((gpu = try_vulkan())) {
-            b.handle = gpu;
-            b.name = "Vulkan0";
-            return b;
+        // Auto pick order is resolved by the shared backend_auto_order helper
+        // (CUDA -> Metal -> Vulkan -> CPU, with CPU always the fallback).
+        for (BackendKind kind :
+             backend_auto_order(have_cuda(), have_metal(), have_vulkan())) {
+            if (kind == BackendKind::Cpu) break;
+            if (kind == BackendKind::Cuda && (gpu = try_cuda())) {
+                b.handle = gpu;
+                b.name = "CUDA0";
+                return b;
+            }
+            if (kind == BackendKind::Metal && (gpu = try_metal())) {
+                b.handle = gpu;
+                b.name = "Metal";
+                return b;
+            }
+            if (kind == BackendKind::Vulkan && (gpu = try_vulkan())) {
+                b.handle = gpu;
+                b.name = "Vulkan0";
+                return b;
+            }
         }
     } else if (want == "cuda" || want.rfind("cuda", 0) == 0) {
         int dev = 0;
@@ -302,10 +308,24 @@ const DeviceEntry* backend_device_at(int index) {
 const char* backend_auto_device_order() {
     static const std::string order = [] {
         std::string o;
-        if (have_cuda()) o += "CUDA -> ";
-        if (have_metal()) o += "Metal -> ";
-        if (have_vulkan()) o += "Vulkan -> ";
-        o += "CPU";
+        for (BackendKind kind : backend_auto_order(
+                 have_cuda(), have_metal(), have_vulkan())) {
+            if (!o.empty()) o += " -> ";
+            switch (kind) {
+                case BackendKind::Cuda:
+                    o += "CUDA";
+                    break;
+                case BackendKind::Metal:
+                    o += "Metal";
+                    break;
+                case BackendKind::Vulkan:
+                    o += "Vulkan";
+                    break;
+                case BackendKind::Cpu:
+                    o += "CPU";
+                    break;
+            }
+        }
         return o;
     }();
     return order.c_str();

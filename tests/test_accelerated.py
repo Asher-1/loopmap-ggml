@@ -61,6 +61,11 @@
   ``nn.Linear`` subclass preservation, ``--no-quantize-weights`` / mapping merge
   with ``"auto"``, per-call ``quantize_weights`` mismatch guards, and odd-shape
   CUDA Triton vs. PyTorch W8A16 dequantization parity.
+- test_assign_cluster_block_sm100_and_large_sums_parity: verifies
+  ``_assign_cluster_block`` caps ``BLOCK_CLUSTERS`` at 64 on SM100+ GPUs (while
+  preserving 128 on SM80/SM90 above 262,144 queries), and on CUDA verifies
+  ``_assign_to_centroids(..., has_sums=True)`` matches exact PyTorch centroid
+  sums and counts above the 262,144-query threshold.
 """
 
 from __future__ import annotations
@@ -176,8 +181,15 @@ def test_unified_schedule_presets_and_validation() -> None:
         with pytest.raises(ValueError):
             AcceleratedInference.from_mapping(bad_acc)
 
+    cpu_bal = LoopMapper(tiny, device="cpu", accelerate="balanced")
+    assert cpu_bal.accelerated_inference is not None
+    assert cpu_bal.accelerated_inference.backend == "pytorch"
     with pytest.raises(RuntimeError, match="CUDA"):
-        LoopMapper(tiny, device="cpu", accelerate="balanced")
+        LoopMapper(
+            tiny,
+            device="cpu",
+            accelerate={"preset": "balanced", "backend": "triton"},
+        )
 
     assert (
         resolve_accelerated(
@@ -187,7 +199,10 @@ def test_unified_schedule_presets_and_validation() -> None:
     )
     with pytest.raises(RuntimeError, match="CUDA"):
         resolve_accelerated(
-            "balanced", model=tiny, device=cpu, sequence_parallel=True
+            {"preset": "balanced", "backend": "triton"},
+            model=tiny,
+            device=cpu,
+            sequence_parallel=True,
         )
 
 
@@ -493,7 +508,18 @@ def test_cuda_accelerated_balanced_sampled_resume_offload_and_batched() -> None:
     cont_sampled = accel_mapper.continue_loop(
         part_sampled.state, additional_steps=2
     )
-    assert torch.equal(cont_sampled.latest.depth, full_sampled.primary.depth)
+    if getattr(torch.version, "hip", None) is not None:
+        torch.testing.assert_close(
+            cont_sampled.latest.depth,
+            full_sampled.primary.depth,
+            atol=1e-3,
+            rtol=1e-3,
+        )
+    else:
+        assert torch.equal(
+            cont_sampled.latest.depth,
+            full_sampled.primary.depth,
+        )
 
     # Single-frame (F=1) input exercises contiguous in-place register attention.
     one_frame_out = accel_mapper.loop(
@@ -1173,7 +1199,13 @@ def test_benchmark_memory_cli_and_schedule_helpers_cpu(
             "--tf32",
         ],
     )
-    benchmark_memory.main()
+    saved_matmul_tf32 = bool(torch.backends.cuda.matmul.allow_tf32)
+    saved_cudnn_tf32 = bool(torch.backends.cudnn.allow_tf32)
+    try:
+        benchmark_memory.main()
+    finally:
+        torch.backends.cuda.matmul.allow_tf32 = saved_matmul_tf32
+        torch.backends.cudnn.allow_tf32 = saved_cudnn_tf32
     lines = [
         json.loads(line)
         for line in capsys.readouterr().out.strip().splitlines()
@@ -1191,21 +1223,31 @@ def test_hardware_fallbacks_and_actionable_error_messages(
 
     cuda_model = _make_cuda_test_model(seed=82)
 
-    # 1. Non-CUDA (CPU / MPS): "auto" falls back; explicit names device & fix.
-    assert (
-        resolve_accelerated(
-            "auto", model=cuda_model, device=torch.device("mps")
-        )
-        is None
+    # 1. Apple Silicon MPS: "auto" selects portable PyTorch backend + W8A16
+    #    chunking with NO host offload (unified memory); explicit Triton fails
+    #    with an actionable error.
+    mps_acc = resolve_accelerated(
+        "auto", model=cuda_model, device=torch.device("mps")
     )
-    assert resolve_memory_efficient("auto", device=torch.device("mps")) is None
-    with pytest.raises(RuntimeError, match="device is 'mps'.*--accelerate off"):
+    assert mps_acc is not None and mps_acc.backend == "pytorch"
+    mps_mem = resolve_memory_efficient(
+        "auto", device=torch.device("mps"), accelerated=mps_acc
+    )
+    assert (
+        mps_mem is not None
+        and mps_mem.quantize_weights is True
+        and mps_mem.host_offload_above_patches is None
+    )
+    with pytest.raises(RuntimeError, match="device is 'mps'.*pytorch"):
         resolve_accelerated(
-            "balanced", model=cuda_model, device=torch.device("mps")
+            {"preset": "balanced", "backend": "triton"},
+            model=cuda_model,
+            device=torch.device("mps"),
         )
 
-    # 2. Missing/broken Triton (e.g. Windows or slim container): "auto" disables
-    #    accelerate while keeping memory_efficient + W8A16 active.
+    # 2. Missing/broken Triton on CUDA (e.g. Windows or slim container):
+    #    "auto" falls back to portable PyTorch backend while keeping
+    #    memory_efficient + W8A16 active; explicit Triton names the fix.
     monkeypatch.setattr(torch.cuda, "is_available", lambda: True)
     monkeypatch.setattr(torch.cuda, "current_device", lambda: 0)
     monkeypatch.setattr(
@@ -1216,23 +1258,23 @@ def test_hardware_fallbacks_and_actionable_error_messages(
     )
     monkeypatch.setattr(torch.version, "hip", None, raising=False)
     monkeypatch.setattr(acc_cfg_mod, "triton_is_usable", lambda _d=None: False)
-    assert (
-        resolve_accelerated(
-            "auto", model=cuda_model, device=torch.device("cuda:0")
-        )
-        is None
+    win_acc = resolve_accelerated(
+        "auto", model=cuda_model, device=torch.device("cuda:0")
     )
+    assert win_acc is not None and win_acc.backend == "pytorch"
     win_mem = resolve_memory_efficient(
-        "auto", device=torch.device("cuda:0"), accelerated=None
+        "auto", device=torch.device("cuda:0"), accelerated=win_acc
     )
     assert win_mem is not None and win_mem.quantize_weights is True
-    with pytest.raises(RuntimeError, match="Triton.*--accelerate off"):
+    with pytest.raises(RuntimeError, match="Triton.*pytorch"):
         resolve_accelerated(
-            "balanced", model=cuda_model, device=torch.device("cuda:0")
+            {"preset": "balanced", "backend": "triton"},
+            model=cuda_model,
+            device=torch.device("cuda:0"),
         )
 
-    # 3. Pre-SM80 CUDA GPU (e.g. Tesla T4, SM 7.5): "auto" disables accelerate,
-    #    keeps memory_efficient + PyTorch W8A16 dequant, and explicit names GPU.
+    # 3. Pre-SM80 CUDA GPU (e.g. Tesla T4, SM 7.5): supports FP16 Triton
+    #    dequant and acceleration; SM 6.0 rejects explicit Triton with GPU name.
     monkeypatch.setattr(acc_cfg_mod, "triton_is_usable", lambda _d=None: True)
     monkeypatch.setattr(wq_mod, "triton_is_usable", lambda _d=None: True)
     monkeypatch.setattr(
@@ -1240,14 +1282,12 @@ def test_hardware_fallbacks_and_actionable_error_messages(
     )
     monkeypatch.setattr(torch.cuda, "get_device_name", lambda _i=0: "Tesla T4")
 
-    assert (
-        resolve_accelerated(
-            "auto", model=cuda_model, device=torch.device("cuda:0")
-        )
-        is None
+    t4_acc = resolve_accelerated(
+        "auto", model=cuda_model, device=torch.device("cuda:0")
     )
+    assert t4_acc is not None and t4_acc.backend == "triton"
     t4_mem = resolve_memory_efficient(
-        "auto", device=torch.device("cuda:0"), accelerated=None
+        "auto", device=torch.device("cuda:0"), accelerated=t4_acc
     )
     assert t4_mem is not None and t4_mem.quantize_weights is True
     assert (
@@ -1258,33 +1298,39 @@ def test_hardware_fallbacks_and_actionable_error_messages(
         wq_mod._triton_supports_dequant(torch.device("cuda:0"), torch.float16)
         is True
     )
+    monkeypatch.setattr(
+        torch.cuda, "get_device_capability", lambda _i=0: (6, 0)
+    )
+    monkeypatch.setattr(
+        torch.cuda, "get_device_name", lambda _i=0: "Tesla P100"
+    )
     with pytest.raises(
         ValueError,
-        match="Tesla T4.*compute capability 7.5.*--accelerate off",
+        match="Tesla P100.*compute capability 6.0.*pytorch",
     ):
         resolve_accelerated(
-            "balanced", model=cuda_model, device=torch.device("cuda:0")
+            {"preset": "balanced", "backend": "triton"},
+            model=cuda_model,
+            device=torch.device("cuda:0"),
         )
 
-    # 4. Unsupported model dimensions on SM80+ GPU: "auto" falls back; explicit
-    #    names the offending dimension and --accelerate off.
+    # 4. Unsupported Triton model dimensions on SM80+ GPU: "auto" falls back
+    #    to PyTorch backend; explicit Triton names the offending dimension.
     from types import SimpleNamespace
 
     odd_model = SimpleNamespace(embed_dim=48, aggregator=cuda_model.aggregator)
     monkeypatch.setattr(
         torch.cuda, "get_device_capability", lambda _i=0: (8, 0)
     )
-    assert (
-        resolve_accelerated(
-            "auto",
-            model=odd_model,  # type: ignore[arg-type]
-            device=torch.device("cuda:0"),
-        )
-        is None
+    odd_acc = resolve_accelerated(
+        "auto",
+        model=odd_model,  # type: ignore[arg-type]
+        device=torch.device("cuda:0"),
     )
-    with pytest.raises(ValueError, match="embed_dim=48.*--accelerate off"):
+    assert odd_acc is not None and odd_acc.backend == "pytorch"
+    with pytest.raises(ValueError, match="embed_dim=48.*pytorch"):
         resolve_accelerated(
-            "balanced",
+            {"preset": "balanced", "backend": "triton"},
             model=odd_model,  # type: ignore[arg-type]
             device=torch.device("cuda:0"),
         )
@@ -1439,3 +1485,83 @@ def test_w8a16_edge_cases_inference_mode_partial_load_and_overrides() -> None:
         got = _dequantize_int8_rows(wq, ws, torch.bfloat16)
         ref = (wq.to(torch.float32) * ws.unsqueeze(1)).to(torch.bfloat16)
         assert torch.equal(got, ref)
+
+
+def test_assign_cluster_block_sm100_and_large_sums_parity(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from loopmap.models.accelerated import sparse_ops
+
+    cuda0 = torch.device("cuda", 0)
+    try:
+        sparse_ops._is_sm100_or_newer.cache_clear()
+        monkeypatch.setattr(torch.version, "hip", None, raising=False)
+        monkeypatch.setattr(
+            torch.cuda, "get_device_capability", lambda _i=0: (10, 3)
+        )
+        assert sparse_ops._assign_cluster_block(380_000, 800, cuda0) == 64
+
+        sparse_ops._is_sm100_or_newer.cache_clear()
+        monkeypatch.setattr(
+            torch.cuda, "get_device_capability", lambda _i=0: (9, 0)
+        )
+        assert sparse_ops._assign_cluster_block(380_000, 800, cuda0) == 128
+        assert sparse_ops._assign_cluster_block(200_000, 800, cuda0) == 64
+    finally:
+        sparse_ops._is_sm100_or_newer.cache_clear()
+        monkeypatch.undo()
+
+    if not torch.cuda.is_available():
+        return
+
+    torch.manual_seed(101)
+    num_heads, num_queries, num_clusters, head_dim = 2, 266_240, 160, 64
+    queries = torch.randn(
+        num_heads,
+        num_queries,
+        head_dim,
+        device="cuda",
+        dtype=torch.bfloat16,
+    )
+    centroids = torch.randn(
+        num_heads,
+        num_clusters,
+        head_dim,
+        device="cuda",
+        dtype=torch.float32,
+    )
+    asgn, _, sums, sizes = sparse_ops._assign_to_centroids(
+        queries,
+        centroids,
+        has_sums=True,
+        need_assignment=True,
+        need_best=False,
+    )
+    _, _, sums_nostore, sizes_nostore = sparse_ops._assign_to_centroids(
+        queries,
+        centroids,
+        has_sums=True,
+        need_assignment=False,
+        need_best=False,
+    )
+    assert asgn is not None and sums is not None and sizes is not None
+    assert sums_nostore is not None and sizes_nostore is not None
+
+    ref_sums = torch.zeros_like(sums)
+    ref_sizes = torch.zeros_like(sizes)
+    head_offsets = (
+        torch.arange(num_heads, device="cuda", dtype=torch.int64)[:, None]
+        * num_clusters
+    )
+    flat_dest = (asgn.long() + head_offsets).reshape(-1)
+    ref_sums.index_add_(
+        0, flat_dest, queries.reshape(-1, head_dim).to(torch.float32)
+    )
+    ref_sizes.index_add_(
+        0, flat_dest, torch.ones_like(flat_dest, dtype=torch.float32)
+    )
+
+    assert torch.equal(sizes, ref_sizes)
+    assert torch.equal(sizes_nostore, ref_sizes)
+    assert torch.allclose(sums, ref_sums, atol=1e-1, rtol=1e-3)
+    assert torch.allclose(sums_nostore, ref_sums, atol=1e-1, rtol=1e-3)

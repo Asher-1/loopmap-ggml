@@ -14,7 +14,18 @@ alignment and camera-head defaults are compiled in. The 2026-12-17 build adds
 the upstream 08f4522 unified schedule presets, INT8-resident W8A16
 (ggml Q8_0), two-stage stopping mean, automatic retained outputs and the host
 sparse global-attention engine; the shipped GGUF weights and tiers are
-unchanged. The 2026-12-17 evening build adds the exact F32 W8A16 row scale
+unchanged. The Python reference tree is synced through upstream main
+`7b8a2a7` (`08f4522` + six commits: the Triton-only SM100 k-means
+`BLOCK_CLUSTERS` fix `1e0c48f`, four behavior-preserving validation
+refactors `a0824cc`/`75a4c76`/`b5892f3`/`6db89ea`, and `7b8a2a7`
+multi-hardware accelerated inference for CUDA/ROCm/XPU/MPS/MLX/CPU). The
+`7b8a2a7` C++-relevant schedule semantics (CPU explicit accelerate, Metal
+unified-memory no-offload auto policy, `accelerate_backend` selector, native
+`CUDA -> Metal -> Vulkan -> CPU` auto order) are implemented in
+`src/schedule.cpp`/`src/backend.cpp`/`src/cli.cpp`/`src/capi.cpp`; the new
+Python MLX/portable-PyTorch hardware backends are Python-only and do not
+change the shipped GGUF weights, gates or measured C++ numbers. The 2026-12-17 evening build adds the
+exact F32 W8A16 row scale
 (resident == old staging bit-exact), tightened W8A16 + normalized schedule
 gates, the CUDA kernel-fusion/raw-F16/softmax work and the vectorized Vulkan
 exact dequant shader; `gate/gate_matrix.md`,
@@ -375,16 +386,57 @@ and the refinement loop, not to say anything about accuracy.
   older publication can mismatch the current tiny reference; rebuild it with
   the converter before running the tiny gate row.
 
-## Upstream default schedule (08f4522)
+## Upstream default schedule (08f4522) + multi-hardware alignment (7b8a2a7)
 
 The CLI/C API default on GPU is now upstream `LoopMapper(accelerate="auto",
 memory_efficient="auto")`: balanced dense acceleration, chunked ME schedule
 (65,536 tokens, host offload above 1,000,000 patches), W8A16 trunk quantization,
 and `retained_outputs=auto`. CPU single-process auto resolves `off/off`
 (plain); CPU sequence-parallel auto resolves memory `on`. Visible in the logs:
-`schedule: accelerate=balanced (on) memory=balanced-auto ... quantize=w8a16
-retained=auto` and `w8a16 quantization: 432 trunk linear weights -> INT8
-Q8_0 resident`.
+`schedule: accelerate=balanced (on, backend=native) memory=balanced-auto ...
+quantize=w8a16 retained=auto` and `w8a16 quantization: 432 trunk linear
+weights -> INT8 Q8_0 resident`.
+
+**Upstream 7b8a2a7 multi-hardware alignment (C++ native mapping, 2026-12-18):**
+
+- **CPU explicit accelerate now mirrors upstream's portable path.**
+  `--accelerate balanced|sparse|low_vram` (and the C API
+  `loopmap_options_set_accelerate`) is accepted on `--device cpu` and runs the
+  native host accelerated path; `auto` remains `off` on CPU. With
+  `memory_efficient=auto` it uses the single-tile sentinel
+  (`chunk_tokens=0` -> `max(8192, local tokens)`) and no W8A16 (CPU is not an
+  accelerator). Verified on the tiny 64x64 CPU fixture: explicit `balanced`
+  matches plain bit-exactly (`pose_enc/depth/points` max abs diff 0.0).
+- **Metal (Apple Silicon) unified-memory policy.** Metal is an accelerator
+  with unified memory (upstream MPS counterpart): `memory_efficient=auto`
+  keeps chunk 65,536 (low_vram pairing 16,384) and W8A16, but disables host
+  offload (`host_offload_above_patches=-1`) for both auto pairings; explicit
+  memory presets (`on`/`offload`/`low_vram`) keep their preset values. CUDA
+  keeps the discrete-GPU offload thresholds (1,000,000 / 250,000).
+- **Backend selector.** `--accelerate-backend` / C API
+  `loopmap_options_set_accelerate_backend` mirrors upstream
+  `AcceleratedInference.backend` (`auto|triton|pytorch`). The native ggml
+  runtime has one accelerated implementation, so `auto`/`pytorch` resolve to
+  `native` on every backend; `triton` is accepted only on CUDA/Vulkan (the
+  upstream CUDA/ROCm/XPU Triton-capable class) and rejected on CPU and Metal
+  (upstream rejects Triton on CPU/MPS); inactive acceleration resolves `off`.
+- **Native backend profiles and auto order.** `backend_profile()` classifies
+  CPU/CUDA/Vulkan/Metal (`accelerator`, `unified_memory`, `triton_capable`),
+  and `backend_auto_order()` drives `init_backend("auto")` with priority
+  `CUDA -> Metal -> Vulkan -> CPU` (mapping upstream `default_device()`:
+  cuda -> CUDA, xpu/ROCm-class non-NVIDIA GPU -> Vulkan, mps -> Metal, cpu ->
+  CPU; MLX is Python-only). These rules are pure and covered by
+  `test_schedule_options` without hardware.
+- **Scope note.** Upstream 7b8a2a7's new AMD ROCm (HIP Triton), Intel XPU
+  (Triton), Apple MPS/MLX Python backends, portable PyTorch ops, compute-dtype
+  matrix and W8A16 FP16 bias cache are Python/PyTorch/MLX implementations; the
+  C++ runtime keeps its native ggml CUDA/Vulkan/Metal/CPU backends and its
+  existing host sparse attention (deterministic xoshiro RNG, BF16 rounding),
+  which is the native counterpart of upstream's accelerated paths rather than
+  the new Python portable kernels. No C++ accuracy/latency number on this
+  page changed from 7b8a2a7; the 2026-12-17 gates remain the evidence of
+  record (their recorded CLI hashes belong to the gate-run binaries; the
+  7b8a2a7 changes affect schedule/CLI selection, not numerical kernels).
 
 - **Gate:** `scripts/e2e_schedule_gate.sh` compares torch CUDA upstream
 defaults and forced sparse (`budget=0.5`, `min_sampled_keys=64`,
@@ -418,6 +470,9 @@ water-filling + PPS + Horvitz-Thompson sampling but uses a deterministic
 xoshiro RNG instead of torch Philox, so masks are not bit-identical; warm-start
 centroids persist in state v2 for single/in-process-SP resume and are now
 exchanged per rank on multi-process `--num-gpus` resume (bit-exact, `test_sp_dist`).
+Upstream `1e0c48f` caps Triton `BLOCK_CLUSTERS` at 64 on SM100+ to avoid a
+Triton 3.5 `tl.atomic_add` miscompile; that is a Triton kernel workaround, not
+an algorithm change (the C++ host k-means is unaffected).
 - **Latency (336×512 upstream-schedule kernel A/B — not the fleet 512×512 latency):** `bench_latency.py
 --upstream-schedule --no-f32-accuracy` interleaved CUDA (python3.12 / torch
 2.13.0+cu130, S=2 336×512, both arms 10 adaptive passes): C++ upstream-auto

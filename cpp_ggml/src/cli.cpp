@@ -35,6 +35,9 @@
 //                            (LoopMapper.continue_loop)
 //   --accelerate P           unified acceleration preset (default auto):
 //                            auto|balanced|sparse|low_vram|off
+//   --accelerate-backend B   upstream AcceleratedInference.backend selector:
+//                            auto|triton|pytorch (native ggml path; triton is
+//                            accepted only on CUDA/Vulkan for upstream parity)
 //   --memory-efficient P     unified memory schedule preset (default auto):
 //                            auto|on|offload|low_vram|off
 //   --no-quantize-weights    disable default W8A16 trunk quantisation
@@ -366,8 +369,15 @@ bool rank_devices_for(const std::string& base, int P,
     if (w == "auto") {
         const int nc = backend_cuda_device_count();
         const int nv = backend_vulkan_device_count();
-        if (nc > 0) return fill_indexed("cuda", nc);
-        if (nv > 0) return fill_indexed("vulkan", nv);
+        const bool nm = backend_device_available("metal") != 0;
+        for (BackendKind kind :
+             backend_auto_order(nc > 0, nm, nv > 0)) {
+            if (kind == BackendKind::Cuda) return fill_indexed("cuda", nc);
+            if (kind == BackendKind::Metal) return true;  // shared Metal device
+            if (kind == BackendKind::Vulkan)
+                return fill_indexed("vulkan", nv);
+            break;  // CPU fallback, matching init_backend("auto")
+        }
         return true;  // CPU fallback, matching init_backend("auto")
     }
     if (w == "cuda") return fill_indexed("cuda", backend_cuda_device_count());
@@ -547,6 +557,15 @@ int main(int argc, char** argv) {
             }
             sched.accelerate = v;
         }
+        else if (a == "--accelerate-backend") {
+            const std::string v = next("--accelerate-backend");
+            if (v != "auto" && v != "triton" && v != "pytorch") {
+                log_error("--accelerate-backend must be auto|triton|pytorch, "
+                          "got %s", v.c_str());
+                return 1;
+            }
+            sched.accelerate_backend = v;
+        }
         else if (a == "--memory-efficient") {
             const std::string v = next("--memory-efficient");
             if (v != "auto" && v != "on" && v != "offload" &&
@@ -616,6 +635,7 @@ int main(int argc, char** argv) {
                 "                [--save-state FILE] [--resume-state FILE] "
                 "[--continue-steps n]\n"
                 "                [--accelerate auto|balanced|sparse|low_vram|off]\n"
+                "                [--accelerate-backend auto|triton|pytorch]\n"
                 "                [--memory-efficient auto|on|offload|low_vram|off]\n"
                 "                [--no-quantize-weights] [--dense-token-threshold n]\n"
                 "                [--sparse-budget f] [--min-sampled-keys n]\n"
@@ -652,13 +672,17 @@ int main(int argc, char** argv) {
                   "enabled (got --memory-efficient off)");
         return 1;
     }
-    // Resolve the unified presets once the backend name is known: resolution
-    // depends on GPU vs CPU and on whether sequence parallelism is active.
+    // Resolve the unified presets once the backend profile is known:
+    // resolution depends on the backend class (GPU vs CPU, Metal unified
+    // memory, triton-capability class) and on whether sequence parallelism is
+    // active.
     auto apply_schedule = [&](const std::string& backend_name) -> bool {
         ResolvedSchedule rs;
         std::string err;
-        if (!resolve_schedule(sched, backend_name_is_gpu(backend_name),
-                              schedule_seq_parallel, rs, &err)) {
+        const loopmap::BackendProfile profile =
+            loopmap::backend_profile(backend_name);
+        if (!resolve_schedule(sched, profile, schedule_seq_parallel, rs,
+                              &err)) {
             log_error("%s", err.c_str());
             return false;
         }
@@ -675,10 +699,11 @@ int main(int argc, char** argv) {
         ropts.host_offload_above_patches = rs.host_offload_above_patches;
         ropts.quantize_weights = rs.quantize_weights;
         ropts.retained_outputs = rs.retained_outputs;
-        log_info("schedule: accelerate=%s (%s) memory=%s (chunk=%d, "
-                 "offload>%d) quantize=%s retained=%s",
+        log_info("schedule: accelerate=%s (%s, backend=%s) memory=%s "
+                 "(chunk=%d, offload>%d) quantize=%s retained=%s",
                  rs.accelerate_preset.c_str(),
-                 rs.accelerated ? "on" : "off", rs.memory_preset.c_str(),
+                 rs.accelerated ? "on" : "off",
+                 rs.accelerate_backend.c_str(), rs.memory_preset.c_str(),
                  rs.chunk_tokens, rs.host_offload_above_patches,
                  rs.quantize_weights ? "w8a16" : "off",
                  rs.retained_outputs < 0 ? "auto" :

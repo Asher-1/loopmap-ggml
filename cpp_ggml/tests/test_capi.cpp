@@ -2,13 +2,15 @@
 //
 // Summary of tests in this file:
 // - abi_version_matches_header: loopmap_abi_version() equals the header macro.
-// - options_setters_are_total: every setter (including the 08f4522 schedule
-//   setters: accelerate / memory_efficient / quantize_weights / accelerate
-//   fields / chunk_tokens / host_offload_above_patches / retained_outputs)
-//   tolerates NULL options and invalid values (no crash, previous state kept).
+// - options_setters_are_total: every setter (including the 08f4522/7b8a2a7
+//   schedule setters: accelerate / accelerate_backend / memory_efficient /
+//   quantize_weights / accelerate fields / chunk_tokens /
+//   host_offload_above_patches / retained_outputs) tolerates NULL options and
+//   invalid values (no crash, previous state kept).
 // - load_rejects_bad_paths: NULL/empty/missing paths return NULL and set
-//   loopmap_last_error(); an explicit GPU-only accelerate preset on CPU is
-//   rejected at load time with a diagnostic.
+//   loopmap_last_error(); explicit accelerate on CPU loads and runs through
+//   the native portable path, while backend='triton' on CPU is rejected at
+//   load time with a diagnostic.
 // - device_enumeration_is_sane: count >= 1, "auto" first, cpu available,
 //   warmup_backend("cpu") succeeds.
 // - schedule_defaults_resolve_auto: the default options resolve auto on CPU
@@ -111,6 +113,7 @@ int main(int argc, char** argv) {
     loopmap_options_set_patience(nullptr, 2);
     loopmap_options_set_decode_steps(nullptr, nullptr, 0);
     loopmap_options_set_accelerate(nullptr, "balanced");
+    loopmap_options_set_accelerate_backend(nullptr, "pytorch");
     loopmap_options_set_memory_efficient(nullptr, "on");
     loopmap_options_set_quantize_weights(nullptr, 0);
     loopmap_options_set_accelerate_budget(nullptr, 0.01);
@@ -132,6 +135,8 @@ int main(int argc, char** argv) {
     loopmap_options_set_threads(o, -3);               // invalid -> ignored
     const int steps[2] = {1, 2};
     loopmap_options_set_accelerate(o, "nonsense");    // ignored
+    loopmap_options_set_accelerate_backend(o, "nonsense");  // ignored
+    loopmap_options_set_accelerate_backend(o, "");          // ignored
     loopmap_options_set_memory_efficient(o, "nope");  // ignored
     loopmap_options_set_retained_outputs(o, 9);       // ignored
     loopmap_options_set_accelerate_budget(o, 0.0);    // ignored
@@ -172,15 +177,55 @@ int main(int argc, char** argv) {
     const int S = 2, H = 64, W = 64;
     const std::vector<float> frames = make_frames(S, H, W);
 
-    // ---- schedule options: invalid GPU-only preset on CPU fails load ----
+    // ---- schedule options on CPU (upstream 7b8a2a7) ----
     {
+        // Explicit accelerate presets are allowed on CPU through the native
+        // portable accelerated path (global attention is dense for this tiny
+        // geometry, so it takes the plain inventory and runs normally).
         loopmap_options* opt = loopmap_options_new();
         loopmap_options_set_device(opt, "cpu");
         loopmap_options_set_accelerate(opt, "balanced");
+        loopmap_options_set_max_steps(opt, 1);
+        loopmap_options_set_cutoff(opt, 0.0);
         void* ctx = loopmap_load(gguf, opt);
-        CHECK(ctx == nullptr);
-        CHECK(std::strlen(loopmap_last_error()) > 0);
         loopmap_options_free(opt);
+        CHECK(ctx != nullptr);
+        if (ctx) {
+            loopmap_result r;
+            const int rc = loopmap_run_frames(ctx, frames.data(), S, H, W, &r);
+            CHECK(rc == 0);
+            if (rc == 0) {
+                CHECK(r.executed_steps == 1 && r.n_passes == 1);
+                if (r.n_passes == 1) {
+                    CHECK(all_finite(r.passes[0].pose_enc, (size_t)S * 9));
+                    CHECK(all_finite(r.passes[0].depth, (size_t)S * H * W));
+                }
+                loopmap_result_free(&r);
+            }
+            loopmap_ctx_free(ctx);
+        }
+
+        // backend='pytorch' maps to the same native accelerated path.
+        opt = loopmap_options_new();
+        loopmap_options_set_device(opt, "cpu");
+        loopmap_options_set_accelerate(opt, "sparse");
+        loopmap_options_set_accelerate_backend(opt, "pytorch");
+        loopmap_options_set_max_steps(opt, 1);
+        loopmap_options_set_cutoff(opt, 0.0);
+        ctx = loopmap_load(gguf, opt);
+        loopmap_options_free(opt);
+        CHECK(ctx != nullptr);
+        if (ctx) loopmap_ctx_free(ctx);
+
+        // backend='triton' requires the CUDA/Vulkan class; rejected on CPU.
+        opt = loopmap_options_new();
+        loopmap_options_set_device(opt, "cpu");
+        loopmap_options_set_accelerate(opt, "balanced");
+        loopmap_options_set_accelerate_backend(opt, "triton");
+        ctx = loopmap_load(gguf, opt);
+        loopmap_options_free(opt);
+        CHECK(ctx == nullptr);
+        CHECK(std::strstr(loopmap_last_error(), "triton") != nullptr);
     }
 
     // ---- fixed budget: cutoff 0 never fires ----

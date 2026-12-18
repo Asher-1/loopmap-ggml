@@ -23,19 +23,89 @@ std::string accel_preset_error(const std::string& preset) {
            "'; expected one of [auto, balanced, sparse, low_vram, off].";
 }
 
+std::string accel_backend_error(const std::string& backend) {
+    return "Unknown accelerate backend '" + backend +
+           "'; expected one of [auto, triton, pytorch].";
+}
+
 std::string memory_preset_error(const std::string& preset) {
     return "Unknown memory_efficient preset '" + preset +
            "'; expected one of [auto, on, offload, low_vram, off].";
 }
 
-}  // namespace
-
-bool backend_name_is_gpu(const std::string& name) {
-    return name.rfind("CUDA", 0) == 0 || name.rfind("Vulkan", 0) == 0 ||
-           name.rfind("Metal", 0) == 0;
+std::string ascii_lower(std::string s) {
+    for (char& c : s)
+        if (c >= 'A' && c <= 'Z') c = (char)(c - 'A' + 'a');
+    return s;
 }
 
-bool resolve_schedule(const ScheduleOptions& in, bool gpu_backend,
+}  // namespace
+
+const char* backend_kind_name(BackendKind kind) {
+    switch (kind) {
+        case BackendKind::Cpu:
+            return "cpu";
+        case BackendKind::Cuda:
+            return "cuda";
+        case BackendKind::Metal:
+            return "metal";
+        case BackendKind::Vulkan:
+            return "vulkan";
+    }
+    return "cpu";
+}
+
+BackendProfile backend_profile(const std::string& backend_name) {
+    BackendProfile p;
+    p.name = backend_name;
+    const std::string lower = ascii_lower(backend_name);
+    if (lower.rfind("cuda", 0) == 0) {
+        p.kind = "cuda";
+        p.accelerator = true;
+        p.triton_capable = true;
+    } else if (lower.rfind("vulkan", 0) == 0) {
+        p.kind = "vulkan";
+        p.accelerator = true;
+        p.triton_capable = true;
+    } else if (lower.rfind("metal", 0) == 0) {
+        p.kind = "metal";
+        p.accelerator = true;
+        p.unified_memory = true;
+        // Upstream maps Apple Silicon to MPS, which has no Triton backend.
+    } else {
+        p.kind = "cpu";
+    }
+    return p;
+}
+
+bool backend_name_is_gpu(const std::string& name) {
+    return backend_profile(name).accelerator;
+}
+
+bool backend_name_is_unified_memory(const std::string& name) {
+    return backend_profile(name).unified_memory;
+}
+
+std::vector<BackendKind> backend_auto_order(bool cuda_available,
+                                            bool metal_available,
+                                            bool vulkan_available) {
+    std::vector<BackendKind> order;
+    if (cuda_available) order.push_back(BackendKind::Cuda);
+    if (metal_available) order.push_back(BackendKind::Metal);
+    if (vulkan_available) order.push_back(BackendKind::Vulkan);
+    order.push_back(BackendKind::Cpu);
+    return order;
+}
+
+BackendKind select_auto_backend_kind(bool cuda_available,
+                                     bool metal_available,
+                                     bool vulkan_available) {
+    return backend_auto_order(cuda_available, metal_available,
+                              vulkan_available)
+        .front();
+}
+
+bool resolve_schedule(const ScheduleOptions& in, const BackendProfile& backend,
                       bool sequence_parallel, ResolvedSchedule& out,
                       std::string* error) {
     auto fail = [&](const std::string& msg) {
@@ -49,20 +119,23 @@ bool resolve_schedule(const ScheduleOptions& in, bool gpu_backend,
     if (acc != "auto" && acc != "balanced" && acc != "sparse" &&
         acc != "low_vram" && acc != "off")
         return fail(accel_preset_error(acc));
+    if (in.accelerate_backend != "auto" &&
+        in.accelerate_backend != "triton" &&
+        in.accelerate_backend != "pytorch")
+        return fail(accel_backend_error(in.accelerate_backend));
     ResolvedSchedule r;
     if (acc == "auto") {
-        r.accelerate_preset = gpu_backend ? "balanced" : "off";
-        r.accelerated = gpu_backend;
+        // Upstream resolve_accelerated("auto"): off on non-accelerators,
+        // balanced on accelerators (MPS/CUDA/ROCm/XPU/MLX).
+        r.accelerate_preset = backend.accelerator ? "balanced" : "off";
+        r.accelerated = backend.accelerator;
     } else if (acc == "off") {
         r.accelerate_preset = "off";
         r.accelerated = false;
     } else {
-        if (!gpu_backend) {
-            return fail("accelerate='" + acc +
-                        "' requires a GPU backend, but the selected device is "
-                        "CPU. Use accelerate='auto' or accelerate='off' (CLI: "
-                        "--accelerate off).");
-        }
+        // Upstream 7b8a2a7: explicit presets are accepted on CPU too (the
+        // portable PyTorch backend there); native ggml accelerated inference
+        // is the C++ equivalent and also runs on CPU.
         r.accelerated = true;
         r.accelerate_preset = acc;
     }
@@ -83,6 +156,26 @@ bool resolve_schedule(const ScheduleOptions& in, bool gpu_backend,
         r.warm_start_kmeans = true;
     }
     r.accelerate_seed = 31;
+
+    // ---- accelerate implementation backend selector ----
+    // Upstream resolves "auto" to triton (CUDA/ROCm/XPU with usable Triton)
+    // or pytorch (portable fallback: CPU/MPS/non-Triton GPUs). C++ ggml has
+    // a single native accelerated backend on every backend, so "auto" and
+    // "pytorch" resolve to "native"; explicit "triton" is accepted only on
+    // the CUDA/Vulkan GPU class and rejected on CPU/Metal like upstream
+    // rejects it on CPU/MPS.
+    if (r.accelerated) {
+        if (in.accelerate_backend == "triton" && !backend.triton_capable) {
+            return fail(
+                "accelerate backend='triton' requires a CUDA/ROCm/XPU-class "
+                "GPU backend (CUDA or Vulkan), but the selected backend is '" +
+                backend.name + "' (" + backend.kind +
+                "). Use accelerate backend='auto' or 'pytorch'.");
+        }
+        r.accelerate_backend = "native";
+    } else {
+        r.accelerate_backend = "off";
+    }
 
     // Explicit C++ extensions overwrite the preset fields (validated first).
     if (in.budget != -1.0) {
@@ -121,19 +214,23 @@ bool resolve_schedule(const ScheduleOptions& in, bool gpu_backend,
         r.memory_efficient = false;
         r.memory_preset = "off";
     } else if (mem_effective == "auto") {
-        if (!gpu_backend && !sequence_parallel) {
+        if (!backend.accelerator && !sequence_parallel) {
             r.memory_efficient = false;
             r.memory_preset = "off";
         } else if (r.accelerate_preset == "low_vram") {
             r.memory_efficient = true;
             r.memory_preset = "low_vram";
             r.chunk_tokens = kLowVramChunkTokens;
-            r.host_offload_above_patches = kLowVramOffloadAbovePatches;
-        } else if (gpu_backend) {
+            // Upstream resolve_memory_efficient("auto") disables host offload
+            // on unified-memory devices (MPS; Metal in the native runtime).
+            r.host_offload_above_patches =
+                backend.unified_memory ? -1 : kLowVramOffloadAbovePatches;
+        } else if (backend.accelerator) {
             r.memory_efficient = true;
             r.memory_preset = "balanced-auto";
             r.chunk_tokens = kDefaultChunkTokens;
-            r.host_offload_above_patches = kDefaultOffloadAbovePatches;
+            r.host_offload_above_patches =
+                backend.unified_memory ? -1 : kDefaultOffloadAbovePatches;
         } else {
             // CPU + sequence_parallel: auto resolves to preset "on".
             r.memory_efficient = true;
@@ -187,14 +284,15 @@ bool resolve_schedule(const ScheduleOptions& in, bool gpu_backend,
         r.host_offload_above_patches = in.host_offload_above_patches;
     }
 
-    // W8A16 trunk weight quantization: default on for GPU + memory-efficient
-    // models (LoopMapper.__init__), off on CPU and when memory_efficient is
-    // disabled; --no-quantize-weights forces it off.
+    // W8A16 trunk weight quantization: default on for accelerator + memory-
+    // efficient models (LoopMapper.__init__: is_accelerator_device includes
+    // MPS/Metal), off on CPU and when memory_efficient is disabled;
+    // --no-quantize-weights forces it off.
     if (in.quantize_weights != -1 && in.quantize_weights != 0 &&
         in.quantize_weights != 1)
         return fail("memory_efficient.quantize_weights must be a bool.");
     r.quantize_weights =
-        r.memory_efficient && gpu_backend && in.quantize_weights != 0;
+        r.memory_efficient && backend.accelerator && in.quantize_weights != 0;
 
     // ---- retained outputs ----
     if (in.retained_outputs == std::numeric_limits<int>::min()) {
@@ -209,6 +307,22 @@ bool resolve_schedule(const ScheduleOptions& in, bool gpu_backend,
 
     out = r;
     return true;
+}
+
+bool resolve_schedule(const ScheduleOptions& in, bool gpu_backend,
+                      bool sequence_parallel, ResolvedSchedule& out,
+                      std::string* error) {
+    BackendProfile profile;
+    if (gpu_backend) {
+        profile.name = "CUDA0";
+        profile.kind = "cuda";
+        profile.accelerator = true;
+        profile.triton_capable = true;
+    } else {
+        profile.name = "CPU";
+        profile.kind = "cpu";
+    }
+    return resolve_schedule(in, profile, sequence_parallel, out, error);
 }
 
 }  // namespace loopmap

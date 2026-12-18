@@ -346,20 +346,67 @@ under `benchmarks/results/fleet/pytorch_check/`) in
 
 The runtime has three schedules; all are built from the same staged weights.
 Upstream `3977ded` is a Python-only refactor of `demo/demo_slam.py` (no model
-or inference semantics); `08f4522`'s Gradio/SLAM changes are also Python
-frontends. The pure C++ path exposes the same unified options through the CLI
+or inference semantics); `08f4522`'s Gradio/SLAM changes, the five commits
+through `6db89ea`, and `7b8a2a7` (multi-hardware accelerated inference across
+NVIDIA CUDA, AMD ROCm, Intel XPU, Apple MPS/MLX and CPU, plus the
+`AcceleratedInference.backend` selector) are aligned in the Python reference
+tree. The pure C++ path exposes the same unified options through the CLI
 and C API below, but it does not wrap the Python web demos: its user-facing
 surface is `loopmap-cli` / `loopmap_run_*` and the reconstruction scripts.
 
-### Unified upstream schedules (08f4522)
+### Unified upstream schedules (08f4522 + 7b8a2a7)
+
+The Python reference tree is synced through upstream
+`facebookresearch/loopmap` main `7b8a2a7` (`08f4522` + six commits:
+`1e0c48f` SM100 Triton k-means `BLOCK_CLUSTERS=64` fix, four
+behavior-preserving validation refactors `a0824cc`, `75a4c76`, `b5892f3`,
+`6db89ea`, and `7b8a2a7` multi-hardware accelerated inference). The SM100 fix
+is Triton-only; the C++ host k-means path in `src/sparse_attn.cpp` is
+unaffected. `7b8a2a7`'s new `loopmap/mlx/*`, `pytorch_ops.py`, `_device.py`,
+ROCm/XPU Triton gating, W8A16 FP16 bias cache and MPS inverse fix are
+Python/PyTorch/MLX implementation details; the C++ runtime keeps its native
+ggml backends (CUDA/Vulkan/Metal/CPU). Its C++-relevant semantic changes are
+implemented natively:
+
+* **CPU explicit accelerate** is allowed (upstream uses the portable PyTorch
+  backend there; native ggml accelerated inference is the C++ equivalent).
+  `accelerate=auto` still resolves `off` on CPU and single-process CPU memory
+  `auto` stays `off`; explicit `balanced|sparse|low_vram` runs natively on CPU.
+* **Metal unified memory** mirrors upstream MPS: `memory_efficient=auto` keeps
+  chunking and W8A16 but disables host offload (`host_offload_above_patches =
+  -1`) for both the balanced and `low_vram` pairings.
+* **`accelerate_backend` selector** mirrors upstream
+  `AcceleratedInference.backend` (`auto|triton|pytorch`): `auto`/`pytorch`
+  resolve to the native ggml accelerated path on every backend; `triton` is
+  accepted on the CUDA/Vulkan GPU class and rejected on CPU/Metal (upstream
+  rejects Triton on CPU/MPS).
+* **Native hardware mapping and auto order:** `CUDA -> Metal -> Vulkan -> CPU`
+  (`backend_auto_order()`), the native counterpart of upstream
+  `default_device()` (`cuda -> xpu -> mps -> cpu`): CUDA covers NVIDIA CUDA,
+  Vulkan is the native non-NVIDIA GPU path (AMD/Intel GPUs; upstream uses
+  ROCm/XPU via Triton), Metal is Apple Silicon (upstream MPS), CPU is CPU;
+  upstream's MLX backend is Python-only and has no ggml equivalent.
+
+| upstream device/backend | native C++ backend | scheduling class |
+|---|---|---|
+| `cuda` (NVIDIA CUDA / AMD ROCm) | CUDA (NVIDIA) / Vulkan (AMD or Intel GPU) | accelerator, discrete memory, triton-capable (CUDA/Vulkan) |
+| `xpu` (Intel XPU) | Vulkan (Intel GPU) | accelerator, discrete memory, triton-capable |
+| `mps` / `mlx` (Apple Silicon) | Metal | accelerator, unified memory (`mps` policy); not triton-capable; MLX itself is Python-only |
+| `cpu` | CPU | non-accelerator; explicit `accelerate` uses the native portable path |
+
+The pure `backend_profile()` / `backend_auto_order()` helpers in
+`src/schedule.cpp` and `src/backend.cpp` make these rules testable without
+hardware and drive `init_backend("auto")` (CUDA -> Metal -> Vulkan -> CPU,
+CPU always available as fallback).
 
 The CLI and C API default to the same unified presets as upstream
 `LoopMapper(accelerate="auto", memory_efficient="auto")`:
 
 | option | values | resolution |
 |---|---|---|
-| `--accelerate` | `auto\|balanced\|sparse\|low_vram\|off` | `auto` is `balanced` on a GPU backend (CUDA / Vulkan / Metal) and `off` on CPU; explicit GPU-only presets fail on CPU |
-| `--memory-efficient` | `auto\|on\|offload\|low_vram\|off` | `auto` on GPU is chunk 65536 + host offload above 1,000,000 patches + W8A16; `low_vram` is 16384 / 250,000; CPU+SP `auto` is `on`; CPU single-process `auto` is `off`; SP requires memory efficiency |
+| `--accelerate` | `auto\|balanced\|sparse\|low_vram\|off` | `auto` is `balanced` on an accelerator backend (CUDA / Vulkan / Metal) and `off` on CPU; explicit `balanced\|sparse\|low_vram` presets are also accepted on CPU (native accelerated path, upstream 7b8a2a7 portable-path parity) |
+| `--accelerate-backend` | `auto\|triton\|pytorch` | upstream `AcceleratedInference.backend`: `auto`/`pytorch` resolve to `native` on all backends; `triton` is accepted only on CUDA/Vulkan and rejected on CPU/Metal with a diagnostic; invalid values error |
+| `--memory-efficient` | `auto\|on\|offload\|low_vram\|off` | `auto` on CUDA/Vulkan is chunk 65536 + host offload above 1,000,000 patches + W8A16; `low_vram` pair is 16384 / 250,000; on Metal (unified memory) auto keeps the chunk sizes/W8A16 but disables host offload (`-1`) for balanced and low_vram pairings; explicit memory presets keep their preset values; CPU+SP `auto` is `on` (no W8A16); CPU single-process `auto` is `off`; SP requires memory efficiency |
 | `--no-quantize-weights` | flag | disable the default W8A16 trunk weight quantization |
 | `--sparse-budget f` | `(0,1]` | fraction of candidate patch keys sampled per query cluster (preset 0.01) |
 | `--dense-token-threshold n` | `>=0` | dense global attention up to `n` global tokens; 0 always samples (balanced 53248, low_vram 32768, sparse 0) |
@@ -370,14 +417,20 @@ The CLI and C API default to the same unified presets as upstream
 | `--retained-outputs auto\|dense\|camera\|none` | default `auto` | `auto` mirrors upstream `can_be_endpoint`: capture cached taps only on passes that can be an endpoint, are in `decode_steps`, or are the resumed last pass; explicit modes keep the old fixed layout |
 
 The same presets and fields are exposed through the C API
-(`loopmap_options_set_accelerate`, `loopmap_options_set_memory_efficient`,
-`loopmap_options_set_quantize_weights`, the accelerate field setters, and
-`loopmap_options_set_chunk_tokens` / `set_host_offload_above_patches` /
-`set_retained_outputs`), validated and resolved by the shared
-`src/schedule.cpp` (also `test_schedule_options`). `accelerate` on with
-`memory_efficient=off` runs the single-tile chunked inventory
-(`chunk_tokens = max(8192, local tokens)`), exactly like upstream
-`unchunked_memory_for_tokens`.
+(`loopmap_options_set_accelerate`, `loopmap_options_set_accelerate_backend`,
+`loopmap_options_set_memory_efficient`, `loopmap_options_set_quantize_weights`,
+the accelerate field setters, and `loopmap_options_set_chunk_tokens` /
+`set_host_offload_above_patches` / `set_retained_outputs`), validated and
+resolved by the shared `src/schedule.cpp` (also `test_schedule_options`).
+`accelerate` on with `memory_efficient=off` runs the single-tile chunked
+inventory (`chunk_tokens = max(8192, local tokens)`), exactly like upstream
+`unchunked_memory_for_tokens`. On single-process CPU, explicit `accelerate`
+with memory `auto` uses that same sentinel (`chunk_tokens=0`) and runs the
+native host path (dense on the tiny 64x64 gate fixture through the single-tile
+plain inventory, bit-identical to plain; sampled attention through the host
+sparse engine). C++ host sparse attention keeps its deterministic xoshiro RNG
+and BF16 rounding (see below), so it is the native counterpart of upstream's
+accelerated paths rather than the new Python portable PyTorch kernels.
 
 **Single-tile fast path.** When the resolved geometry fits ONE frame chunk and
 ONE query chunk and neither host offload, sampled global attention nor

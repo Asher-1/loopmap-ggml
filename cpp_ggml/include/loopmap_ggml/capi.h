@@ -99,21 +99,35 @@ LOOPMAP_CAPI void loopmap_options_set_resize_mode(loopmap_options* opts,
 LOOPMAP_CAPI void loopmap_options_set_f32_accuracy(loopmap_options* opts,
                                                    int enable);
 
-/* Unified inference schedules (upstream loopmap 08f4522).
+/* Unified inference schedules (upstream loopmap 08f4522 + 7b8a2a7; Python
+ * tree synced through upstream main 7b8a2a7).
  *   accelerate: "auto" (default) | "balanced" | "sparse" | "low_vram" | "off"
- *       On a GPU backend "auto" resolves to "balanced" (native fast path +
- *       hybrid dense/ASAP3R sampled global attention); on CPU it resolves to
- *       "off". GPU-only presets on a CPU context fail loopmap_load().
+ *       On a GPU/accelerator backend (CUDA / Vulkan / Metal) "auto" resolves
+ *       to "balanced" (native fast path + hybrid dense/ASAP3R sampled global
+ *       attention); on CPU it resolves to "off". Upstream 7b8a2a7 allows
+ *       explicit presets on CPU through its portable PyTorch backend; the
+ *       native C++ accelerated path is the equivalent and is allowed on CPU
+ *       for explicit presets.
+ *   accelerate_backend: "auto" (default) | "triton" | "pytorch"
+ *       Mirrors upstream AcceleratedInference.backend. The native ggml runtime
+ *       has one accelerated implementation, so "auto"/"pytorch" resolve to
+ *       "native" on every backend. "triton" is accepted only on the
+ *       CUDA/ROCm/XPU-class GPU backends (CUDA/Vulkan) and rejected on CPU and
+ *       Metal (Apple Silicon, the native counterpart of upstream MPS).
  *   memory_efficient: "auto" (default) | "on" | "offload" | "low_vram" | "off"
  *       On CUDA/Vulkan "auto" uses 65,536-token chunks, host offload above
  *       1,000,000 patches and W8A16 trunk weight quantization (16,384 /
- *       250,000 with accelerate low_vram); on CPU single-process it resolves
- *       to "off". All three explicit modes are implemented: "on" keeps
+ *       250,000 with accelerate low_vram). On Metal (Apple Silicon unified
+ *       memory, upstream MPS policy) "auto" keeps the chunk sizes and W8A16
+ *       but disables host offload for balanced and low_vram pairings. On CPU
+ *       single-process "auto" resolves to "off"; CPU sequence_parallel to
+ *       "on". All three explicit modes are implemented: "on" keeps
  *       x_0/latent/taps on device, "offload" moves them to host, and
  *       "low_vram" combines chunk 16384 with offload above 250,000 patches.
- *   quantize_weights: per-channel INT8 trunk weights (W8A16) on GPU memory-
- *       efficient models; 1 requests on (still requires a GPU backend and
- *       memory_efficient enabled), 0 disables (--no-quantize-weights).
+ *   quantize_weights: per-channel INT8 trunk weights (W8A16) on accelerator
+ *       (GPU) memory-efficient models; 1 requests on (still requires a GPU
+ *       backend and memory_efficient enabled), 0 disables
+ *       (--no-quantize-weights).
  *       Fast CUDA/Vulkan keep the INT8 values resident as ggml Q8_0 blocks
  *       and dequantize on the fly; parity keeps F32 staging. CUDA's exact
  *       fast path dequantizes through cuBLAS (the runtime sets
@@ -122,6 +136,8 @@ LOOPMAP_CAPI void loopmap_options_set_f32_accuracy(loopmap_options* opts,
  * Invalid values are ignored (keeping the previous option state). */
 LOOPMAP_CAPI void loopmap_options_set_accelerate(loopmap_options* opts,
                                                  const char* preset);
+LOOPMAP_CAPI void loopmap_options_set_accelerate_backend(
+    loopmap_options* opts, const char* backend);
 LOOPMAP_CAPI void loopmap_options_set_memory_efficient(
     loopmap_options* opts, const char* preset);
 LOOPMAP_CAPI void loopmap_options_set_quantize_weights(loopmap_options* opts,

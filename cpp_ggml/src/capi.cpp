@@ -209,6 +209,14 @@ void loopmap_options_set_accelerate(loopmap_options* opts,
     ((Options*)opts)->sched.accelerate = p;
 }
 
+void loopmap_options_set_accelerate_backend(loopmap_options* opts,
+                                            const char* backend) {
+    if (!opts || !backend || !*backend) return;
+    const std::string b(backend);
+    if (b != "auto" && b != "triton" && b != "pytorch") return;
+    ((Options*)opts)->sched.accelerate_backend = b;
+}
+
 void loopmap_options_set_memory_efficient(loopmap_options* opts,
                                           const char* preset) {
     if (!opts || !preset || !*preset) return;
@@ -356,8 +364,8 @@ void* loopmap_load(const char* gguf_path, const loopmap_options* opts) {
     loopmap::ResolvedSchedule rs;
     std::string sched_err;
     if (!loopmap::resolve_schedule(
-            o.sched, loopmap::backend_name_is_gpu(ctx->backend.name), false,
-            rs, &sched_err)) {
+            o.sched, loopmap::backend_profile(ctx->backend.name), false, rs,
+            &sched_err)) {
         set_error("invalid schedule options: " + sched_err);
         return nullptr;
     }
