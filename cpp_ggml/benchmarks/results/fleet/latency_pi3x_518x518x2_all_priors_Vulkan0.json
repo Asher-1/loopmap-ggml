@@ -1,0 +1,190 @@
+{
+  "cli": "build-vulkan/bin/vggt-cli",
+  "model": "pi3x",
+  "H": 518,
+  "W": 518,
+  "S": 2,
+  "repeats": 10,
+  "warmup": 3,
+  "tracking": false,
+  "f16_act": false,
+  "entries": {
+    "f16": {
+      "backend": "Vulkan0",
+      "inference_ms": {
+        "p50": 715.98,
+        "p95": 741.43,
+        "mean": 721.54
+      },
+      "stage_ms": {
+        "stage1_backbone": 0.0,
+        "stage2_aggregator": 0.0,
+        "stage3_heads": 0.0
+      },
+      "iterations_ms": [
+        715.98,
+        713.7,
+        711.34,
+        712.08,
+        718.64,
+        722.78,
+        741.43,
+        740.19,
+        724.22,
+        715.01
+      ],
+      "samples": [
+        {
+          "backend": "Vulkan0",
+          "S": 2,
+          "H": 518,
+          "W": 518,
+          "image_size": 512,
+          "resize_mode": "balanced",
+          "timing_ms": {
+            "load_model": 2158.23,
+            "preprocess": 4.2,
+            "inference_total": 715.01,
+            "write_outputs": 15.41,
+            "end_to_end": 14040.48,
+            "warmup": 3.0,
+            "repeats": 10.0,
+            "inference_p50": 715.98,
+            "inference_p95": 741.43,
+            "inference_mean": 721.54,
+            "iterations_ms": [
+              715.98,
+              713.7,
+              711.34,
+              712.08,
+              718.64,
+              722.78,
+              741.43,
+              740.19,
+              724.22,
+              715.01
+            ]
+          }
+        }
+      ]
+    },
+    "q8_0": {
+      "backend": "Vulkan0",
+      "inference_ms": {
+        "p50": 721.6,
+        "p95": 770.39,
+        "mean": 732.77
+      },
+      "stage_ms": {
+        "stage1_backbone": 0.0,
+        "stage2_aggregator": 0.0,
+        "stage3_heads": 0.0
+      },
+      "iterations_ms": [
+        744.84,
+        770.39,
+        759.32,
+        727.84,
+        721.43,
+        721.59,
+        721.6,
+        720.07,
+        725.53,
+        715.06
+      ],
+      "samples": [
+        {
+          "backend": "Vulkan0",
+          "S": 2,
+          "H": 518,
+          "W": 518,
+          "image_size": 512,
+          "resize_mode": "balanced",
+          "timing_ms": {
+            "load_model": 1605.24,
+            "preprocess": 4.82,
+            "inference_total": 715.06,
+            "write_outputs": 13.84,
+            "end_to_end": 11964.7,
+            "warmup": 3.0,
+            "repeats": 10.0,
+            "inference_p50": 721.6,
+            "inference_p95": 770.39,
+            "inference_mean": 732.77,
+            "iterations_ms": [
+              744.84,
+              770.39,
+              759.32,
+              727.84,
+              721.43,
+              721.59,
+              721.6,
+              720.07,
+              725.53,
+              715.06
+            ]
+          }
+        }
+      ]
+    },
+    "q6_K": {
+      "backend": "Vulkan0",
+      "inference_ms": {
+        "p50": 771.0,
+        "p95": 780.66,
+        "mean": 772.5
+      },
+      "stage_ms": {
+        "stage1_backbone": 0.0,
+        "stage2_aggregator": 0.0,
+        "stage3_heads": 0.0
+      },
+      "iterations_ms": [
+        778.61,
+        780.66,
+        766.03,
+        779.25,
+        771.0,
+        767.2,
+        779.83,
+        763.48,
+        764.42,
+        774.54
+      ],
+      "samples": [
+        {
+          "backend": "Vulkan0",
+          "S": 2,
+          "H": 518,
+          "W": 518,
+          "image_size": 512,
+          "resize_mode": "balanced",
+          "timing_ms": {
+            "load_model": 1239.69,
+            "preprocess": 3.92,
+            "inference_total": 774.54,
+            "write_outputs": 12.95,
+            "end_to_end": 12102.91,
+            "warmup": 3.0,
+            "repeats": 10.0,
+            "inference_p50": 771.0,
+            "inference_p95": 780.66,
+            "inference_mean": 772.5,
+            "iterations_ms": [
+              778.61,
+              780.66,
+              766.03,
+              779.25,
+              771.0,
+              767.2,
+              779.83,
+              763.48,
+              764.42,
+              774.54
+            ]
+          }
+        }
+      ]
+    }
+  }
+}

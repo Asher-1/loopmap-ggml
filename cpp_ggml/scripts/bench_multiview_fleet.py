@@ -24,6 +24,16 @@ The retired 130-set 2-view tables were deleted in the 2026-12-17 cleanup;
 they had been parity evidence, not a model-quality comparison for LoopMap
 (see benchmarks/results/fleet/pytorch_official_check.md).
 
+MapAnything and Pi3X are multimodal: when the C++ CLI and rebuilt GGUFs
+carry the official geometric-input encoders, their default comparison arms
+feed every available ETH3D GT prior via the bin-list tokens:
+  mapanything: rays= depth= pose_quats= pose_trans= metric=1
+               (rays + depth_along_ray + camera pose quats/trans + metric)
+  pi3x:        intrinsics= depth= poses= metric=1
+               (pixel intrinsics + z-depth depthmap + camera_pose 4x4)
+Pass `--prior-mode none` for the images-only ablation. Other models ignore
+`--prior-mode` (they only have images).
+
 Metrics are the paper's dense-geometry/pose set plus the fleet's rotation,
 center and metric-scale diagnostics:
   pose_auc_1, pose_auc_5, pose_auc_30, pose_ate_rmse, ray_dirs_err_deg,
@@ -142,17 +152,46 @@ def _pi_family_preds(arch: str, prefix: str, S: int, H: int, W: int):
     cam_quats = mat_to_quat(ext[..., :3, :3])
     conf = _read(prefix, "conf.bin", (S, H, W, 1)).unsqueeze(0).cuda()
     if arch == "mapanything":
-        rays = (
-            _read(prefix, "local_points.bin", (S, H, W, 3)).unsqueeze(0).cuda()
-        )
-        dal = (
-            _read(prefix, "depth.bin", (S, H, W))
-            .unsqueeze(0)
-            .unsqueeze(-1)
-            .cuda()
-        )
+        # New official-contract CLI outputs: .ray_directions.bin,
+        # .depth_along_ray.bin, .local_points.bin (= pts3d_cam). Fall back to
+        # the historical images-only layout (local_points=rays, depth=dal).
+        if (
+            Path(f"{prefix}.ray_directions.bin").exists()
+            and Path(f"{prefix}.depth_along_ray.bin").exists()
+        ):
+            rays = (
+                _read(prefix, "ray_directions.bin", (S, H, W, 3))
+                .unsqueeze(0)
+                .cuda()
+            )
+            dal = (
+                _read(prefix, "depth_along_ray.bin", (S, H, W))
+                .unsqueeze(0)
+                .unsqueeze(-1)
+                .cuda()
+            )
+            if Path(f"{prefix}.local_points.bin").exists():
+                pts3d_cam = (
+                    _read(prefix, "local_points.bin", (S, H, W, 3))
+                    .unsqueeze(0)
+                    .cuda()
+                )
+            else:
+                pts3d_cam = rays * dal
+        else:
+            rays = (
+                _read(prefix, "local_points.bin", (S, H, W, 3))
+                .unsqueeze(0)
+                .cuda()
+            )
+            dal = (
+                _read(prefix, "depth.bin", (S, H, W))
+                .unsqueeze(0)
+                .unsqueeze(-1)
+                .cuda()
+            )
+            pts3d_cam = rays * dal
         pts = _read(prefix, "points.bin", (S, H, W, 3)).unsqueeze(0).cuda()
-        pts3d_cam = rays * dal
         scale = float(_read(prefix, "scale.bin", (1,))[0])
         msf = torch.full((1,), scale, dtype=torch.float32, device="cuda")
         return [
@@ -171,7 +210,17 @@ def _pi_family_preds(arch: str, prefix: str, S: int, H: int, W: int):
     lp = _read(prefix, "local_points.bin", (S, H, W, 3)).unsqueeze(0).cuda()
     pts = _read(prefix, "points.bin", (S, H, W, 3)).unsqueeze(0).cuda()
     dal = torch.norm(lp, dim=-1, keepdim=True)
-    rays = lp / dal.clamp_min(1e-12)
+    ray_path = Path(f"{prefix}.ray_directions.bin")
+    if arch == "pi3x" and ray_path.exists():
+        # official pi3x output contract: rays is the model's ray head
+        # (`preds["rays"]`), emitted explicitly by the CLI
+        rays = (
+            _read(prefix, "ray_directions.bin", (S, H, W, 3))
+            .unsqueeze(0)
+            .cuda()
+        )
+    else:
+        rays = lp / dal.clamp_min(1e-12)
     scale_path = Path(f"{prefix}.scale.bin")
     scale = (
         float(_read(prefix, "scale.bin", (1,))[0])
@@ -210,6 +259,72 @@ def load_preds(arch: str, prefix: str, S: int, H: int, W: int):
         stop = json.loads(stop_p.read_text()) if stop_p.exists() else None
         return preds, stop
     return _pi_family_preds(arch, prefix, S, H, W), None
+
+
+def _write_prior_files(
+    td: Path, it: int, batch, nv: int, H: int, W: int, arch: str
+):
+    """Write all available GT priors for mapanything / pi3x; return tokens."""
+
+    def stacked(key):
+        return (
+            torch.stack([v[key] for v in batch], dim=1)[0].contiguous().numpy()
+        )
+
+    if arch == "pi3x":
+        intr = stacked("camera_intrinsics").astype(np.float32)
+        dep = stacked("depthmap")
+        if dep.ndim == 4 and dep.shape[-1] == 1:
+            dep = dep[..., 0]
+        dep = dep.astype(np.float32)
+        poses = stacked("camera_pose").astype(np.float32)
+        assert intr.size == nv * 9, (intr.size, nv * 9)
+        assert dep.size == nv * H * W, (dep.size, nv * H * W)
+        assert poses.size == nv * 16, (poses.size, nv * 16)
+        paths = {}
+        for suffix, arr in (
+            ("intrinsics", intr),
+            ("depth", dep),
+            ("poses", poses),
+        ):
+            p = td / f"set{it}.{suffix}.bin"
+            arr.tofile(p)
+            paths[suffix] = str(p)
+        return [
+            f"intrinsics={paths['intrinsics']}",
+            f"depth={paths['depth']}",
+            f"poses={paths['poses']}",
+            "metric=1",
+        ]
+
+    def flat(key):
+        return torch.cat([v[key].reshape(-1) for v in batch]).float()
+
+    rays = flat("ray_directions_cam").contiguous().numpy()
+    depth = flat("depth_along_ray").contiguous().numpy()
+    quats = flat("camera_pose_quats").contiguous().numpy()
+    trans = flat("camera_pose_trans").contiguous().numpy()
+    assert rays.size == nv * H * W * 3, (rays.size, nv * H * W * 3)
+    assert depth.size == nv * H * W, (depth.size, nv * H * W)
+    assert quats.size == nv * 4, (quats.size, nv * 4)
+    assert trans.size == nv * 3, (trans.size, nv * 3)
+    paths = {}
+    for suffix, arr in (
+        ("rays", rays),
+        ("depth", depth),
+        ("quats", quats),
+        ("trans", trans),
+    ):
+        p = td / f"set{it}.{suffix}.bin"
+        arr.tofile(p)
+        paths[suffix] = str(p)
+    return [
+        f"rays={paths['rays']}",
+        f"depth={paths['depth']}",
+        f"pose_quats={paths['quats']}",
+        f"pose_trans={paths['trans']}",
+        "metric=1",
+    ]
 
 
 def _metric_row_impl(batch, preds, n_views: int) -> dict:
@@ -375,8 +490,24 @@ def main() -> None:
     ap.add_argument("--views", default="2,4,8,16")
     ap.add_argument("--sets-per-pair", type=int, default=1)
     ap.add_argument("--max-sets", type=int, default=0)
+    ap.add_argument(
+        "--prior-mode",
+        choices=["all_priors", "none"],
+        default=None,
+        help="mapanything / pi3x: all_priors (default; every available GT "
+        "prior) or none (images-only ablation); other models only accept "
+        "none",
+    )
     ap.add_argument("--out", required=True)
     args = ap.parse_args()
+    prior_mode = args.prior_mode or (
+        "all_priors" if args.arch in ("mapanything", "pi3x") else "none"
+    )
+    if prior_mode != "none" and args.arch not in ("mapanything", "pi3x"):
+        raise SystemExit(
+            f"--prior-mode {prior_mode} is only defined for mapanything/pi3x"
+        )
+    args.prior_mode = prior_mode
 
     torch.manual_seed(777)
     np.random.seed(777)
@@ -409,7 +540,13 @@ def main() -> None:
                 bin_path = Path(td) / f"set{it}.bin"
                 frames.tofile(bin_path)
                 prefix = str(Path(td) / f"out{it}")
-                lines.append(f"{bin_path} {prefix}\n")
+                tokens = (
+                    _write_prior_files(Path(td), it, batch, nv, H, W, args.arch)
+                    if prior_mode == "all_priors"
+                    else []
+                )
+                extra = (" " + " ".join(tokens)) if tokens else ""
+                lines.append(f"{bin_path} {prefix}{extra}\n")
                 batches.append((it, batch, prefix))
             list_path.write_text("".join(lines))
             dt = cli_bin_list(args, args.arch, list_path, nv, H, W)
@@ -463,6 +600,7 @@ def main() -> None:
     result = {
         "arch": args.arch,
         "gguf": args.gguf,
+        "prior_mode": prior_mode,
         "resolution": args.resolution,
         "views": views,
         "sets_per_pair": args.sets_per_pair,

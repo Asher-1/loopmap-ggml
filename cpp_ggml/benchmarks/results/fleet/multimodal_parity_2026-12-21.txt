@@ -1,0 +1,208 @@
+#### build-cuda mapanything f16
+== mapanything f16 build-cuda/bin/vggt-cli ==
+  rays               max 0.00033337  med_rel 0.00012104  (gate med < 0.01)
+  depth_along_ray    max 0.041301  med_rel 0.00057836  (gate med < 0.015)
+  pts3d_cam          max 0.038443  med_rel 0.00068046  (gate med < 0.02)
+  depth_z            max 0.038443  med_rel 0.00052617  (gate med < 0.02)
+  pts3d              max 0.038452  med_rel 0.0006408  (gate med < 0.025)
+  conf               max 1.307  med_rel 0.003036  (gate med < 0.015)
+  scale              ref 3.3803806  cpp 3.3801498  rel 0.000068  (gate < 0.015)
+  pose               max 0.00073791  med_rel 8.1994e-06  (gate med < 0.02)
+  mask               disagree 0.000000
+  PRIOR GATE: PASS
+EXIT=0
+#### build-cuda mapanything q8_0
+== mapanything q8_0 build-cuda/bin/vggt-cli ==
+  rays               max 0.00094438  med_rel 0.00041975  (gate med < 0.03)
+  depth_along_ray    max 0.51941  med_rel 0.001012  (gate med < 0.045)
+  pts3d_cam          max 0.44816  med_rel 0.0012681  (gate med < 0.06)
+  depth_z            max 0.44816  med_rel 0.0011237  (gate med < 0.06)
+  pts3d              max 0.5026  med_rel 0.0021453  (gate med < 0.075)
+  conf               max 9.3033  med_rel 0.022332  (gate med < 0.045)
+  scale              ref 3.3803806  cpp 3.3797379  rel 0.000190  (gate < 0.045)
+  pose               max 0.022671  med_rel 0.00020477  (gate med < 0.06)
+  mask               disagree 0.000000
+  PRIOR GATE: PASS
+EXIT=0
+#### build-cuda mapanything q5_K
+== mapanything q5_K build-cuda/bin/vggt-cli ==
+  rays               max 0.00091958  med_rel 0.00027949  (gate med < 0.06)
+  depth_along_ray    max 2.5328  med_rel 0.0010463  (gate med < 0.09)
+  pts3d_cam          max 2.2407  med_rel 0.0011958  (gate med < 0.12)
+  depth_z            max 2.2407  med_rel 0.0010115  (gate med < 0.12)
+  pts3d              max 2.2406  med_rel 0.0014341  (gate med < 0.15)
+  conf               max 18.311  med_rel 0.03029  (gate med < 0.09)
+  scale              ref 3.3803806  cpp 3.3868637  rel 0.001918  (gate < 0.09)
+  pose               max 0.0050623  med_rel 0.00014352  (gate med < 0.12)
+  mask               disagree 0.000000
+  PRIOR GATE: PASS
+EXIT=0
+#### build-cpu mapanything f16
+== mapanything f16 build-cpu/bin/vggt-cli ==
+  rays               max 1.055e-05  med_rel 1.8048e-06  (gate med < 0.01)
+  depth_along_ray    max 0.010456  med_rel 5.7808e-05  (gate med < 0.015)
+  pts3d_cam          max 0.0085247  med_rel 5.874e-05  (gate med < 0.02)
+  depth_z            max 0.0085247  med_rel 5.748e-05  (gate med < 0.02)
+  pts3d              max 0.0080199  med_rel 6.3101e-05  (gate med < 0.025)
+  conf               max 0.13315  med_rel 0.00013584  (gate med < 0.015)
+  scale              ref 3.3803806  cpp 3.3806453  rel 0.000078  (gate < 0.015)
+  pose               max 0.00016189  med_rel 7.6001e-06  (gate med < 0.02)
+  mask               disagree 0.000000
+  PRIOR GATE: PASS
+EXIT=0
+#### build-cpu mapanything q8_0
+== mapanything q8_0 build-cpu/bin/vggt-cli ==
+  rays               max 0.00033998  med_rel 0.00016576  (gate med < 0.03)
+  depth_along_ray    max 0.32954  med_rel 0.00088963  (gate med < 0.045)
+  pts3d_cam          max 0.29405  med_rel 0.00075638  (gate med < 0.06)
+  depth_z            max 0.29405  med_rel 0.00098307  (gate med < 0.06)
+  pts3d              max 0.29396  med_rel 0.00089185  (gate med < 0.075)
+  conf               max 8.6155  med_rel 0.0070333  (gate med < 0.045)
+  scale              ref 3.3803806  cpp 3.3821826  rel 0.000533  (gate < 0.045)
+  pose               max 0.0029954  med_rel 4.7439e-05  (gate med < 0.06)
+  mask               disagree 0.000000
+  PRIOR GATE: PASS
+EXIT=0
+#### build-cpu mapanything q5_K
+== mapanything q5_K build-cpu/bin/vggt-cli ==
+  rays               max 0.00094756  med_rel 0.00025272  (gate med < 0.06)
+  depth_along_ray    max 1.7347  med_rel 0.0029129  (gate med < 0.09)
+  pts3d_cam          max 1.5351  med_rel 0.0029139  (gate med < 0.12)
+  depth_z            max 1.5351  med_rel 0.0029495  (gate med < 0.12)
+  pts3d              max 1.5349  med_rel 0.0024844  (gate med < 0.15)
+  conf               max 20.75  med_rel 0.038991  (gate med < 0.09)
+  scale              ref 3.3803806  cpp 3.3691549  rel 0.003321  (gate < 0.09)
+  pose               max 0.0048442  med_rel 0.0001044  (gate med < 0.12)
+  mask               disagree 0.000000
+  PRIOR GATE: PASS
+EXIT=0
+#### build-vulkan mapanything f16
+== mapanything f16 build-vulkan/bin/vggt-cli ==
+  rays               max 0.00013858  med_rel 7.7089e-05  (gate med < 0.01)
+  depth_along_ray    max 0.038933  med_rel 5.7955e-05  (gate med < 0.015)
+  pts3d_cam          max 0.034497  med_rel 9.765e-05  (gate med < 0.02)
+  depth_z            max 0.034497  med_rel 7.2996e-05  (gate med < 0.02)
+  pts3d              max 0.034608  med_rel 0.00011703  (gate med < 0.025)
+  conf               max 2.8524  med_rel 0.0011912  (gate med < 0.015)
+  scale              ref 3.3803806  cpp 3.3803046  rel 0.000022  (gate < 0.015)
+  pose               max 0.00036192  med_rel 2.2547e-06  (gate med < 0.02)
+  mask               disagree 0.000000
+  PRIOR GATE: PASS
+EXIT=0
+#### build-vulkan mapanything q8_0
+== mapanything q8_0 build-vulkan/bin/vggt-cli ==
+  rays               max 0.0010737  med_rel 0.00053384  (gate med < 0.03)
+  depth_along_ray    max 0.45356  med_rel 0.0017644  (gate med < 0.045)
+  pts3d_cam          max 0.39191  med_rel 0.0020596  (gate med < 0.06)
+  depth_z            max 0.39191  med_rel 0.0015574  (gate med < 0.06)
+  pts3d              max 0.43981  med_rel 0.0027754  (gate med < 0.075)
+  conf               max 8.5725  med_rel 0.024362  (gate med < 0.045)
+  scale              ref 3.3803806  cpp 3.3685365  rel 0.003504  (gate < 0.045)
+  pose               max 0.016382  med_rel 0.00014607  (gate med < 0.06)
+  mask               disagree 0.000000
+  PRIOR GATE: PASS
+EXIT=0
+#### build-vulkan mapanything q5_K
+== mapanything q5_K build-vulkan/bin/vggt-cli ==
+  rays               max 0.00098154  med_rel 0.00020268  (gate med < 0.06)
+  depth_along_ray    max 1.7383  med_rel 0.0029009  (gate med < 0.09)
+  pts3d_cam          max 1.538  med_rel 0.0028419  (gate med < 0.12)
+  depth_z            max 1.538  med_rel 0.0029604  (gate med < 0.12)
+  pts3d              max 1.5379  med_rel 0.0031601  (gate med < 0.15)
+  conf               max 18.309  med_rel 0.028929  (gate med < 0.09)
+  scale              ref 3.3803806  cpp 3.3717561  rel 0.002551  (gate < 0.09)
+  pose               max 0.0032605  med_rel 0.00013893  (gate med < 0.12)
+  mask               disagree 0.000000
+  PRIOR GATE: PASS
+EXIT=0
+#### build-cuda pi3x f16
+== pi3x f16 build-cuda/bin/vggt-cli ==
+  local_points       max 1.2718  med_rel 0.0009263  (gate med < 0.02)
+  points             max 0.99987  med_rel 0.0024048  (gate med < 0.03)
+  rays               max 0.00061691  med_rel 0.00013553  (gate med < 0.01)
+  conf               max 0.78608  med_rel 0.0025287  (gate med < 0.1)
+  scale              ref 0.2886859  cpp 0.2886468  rel 0.000135  (gate < 0.015)
+  pose               max 0.0073366  med_rel 0.00035574  (gate med < 0.02)
+  PRIOR GATE: PASS
+EXIT=0
+#### build-cuda pi3x q8_0
+== pi3x q8_0 build-cuda/bin/vggt-cli ==
+  local_points       max 1.3322  med_rel 0.0017351  (gate med < 0.06)
+  points             max 1.3359  med_rel 0.0073621  (gate med < 0.09)
+  rays               max 0.0011756  med_rel 0.00028791  (gate med < 0.03)
+  conf               max 1.3092  med_rel 0.007767  (gate med < 0.3)
+  scale              ref 0.2886859  cpp 0.2893556  rel 0.002320  (gate < 0.045)
+  pose               max 0.015486  med_rel 0.0014161  (gate med < 0.06)
+  PRIOR GATE: PASS
+EXIT=0
+#### build-cuda pi3x q6_K
+== pi3x q6_K build-cuda/bin/vggt-cli ==
+  local_points       max 1.4096  med_rel 0.0063484  (gate med < 0.06)
+  points             max 1.1556  med_rel 0.010376  (gate med < 0.09)
+  rays               max 0.0013117  med_rel 0.00037386  (gate med < 0.03)
+  conf               max 1.332  med_rel 0.015031  (gate med < 0.3)
+  scale              ref 0.2886859  cpp 0.2888007  rel 0.000398  (gate < 0.045)
+  pose               max 0.02304  med_rel 0.002126  (gate med < 0.06)
+  PRIOR GATE: PASS
+EXIT=0
+#### build-cpu pi3x f16
+== pi3x f16 build-cpu/bin/vggt-cli ==
+  local_points       max 1.2703  med_rel 0.00034397  (gate med < 0.02)
+  points             max 0.99732  med_rel 0.0020266  (gate med < 0.03)
+  rays               max 0.00067073  med_rel 0.00013859  (gate med < 0.01)
+  conf               max 0.7429  med_rel 0.0021076  (gate med < 0.1)
+  scale              ref 0.2886859  cpp 0.2886476  rel 0.000133  (gate < 0.015)
+  pose               max 0.004822  med_rel 0.00029501  (gate med < 0.02)
+  PRIOR GATE: PASS
+EXIT=0
+#### build-cpu pi3x q8_0
+== pi3x q8_0 build-cpu/bin/vggt-cli ==
+  local_points       max 1.2424  med_rel 0.0049351  (gate med < 0.06)
+  points             max 0.98047  med_rel 0.0062568  (gate med < 0.09)
+  rays               max 0.00085106  med_rel 0.00024649  (gate med < 0.03)
+  conf               max 0.80569  med_rel 0.005414  (gate med < 0.3)
+  scale              ref 0.2886859  cpp 0.2888559  rel 0.000589  (gate < 0.045)
+  pose               max 0.022919  med_rel 0.00104  (gate med < 0.06)
+  PRIOR GATE: PASS
+EXIT=0
+#### build-cpu pi3x q6_K
+== pi3x q6_K build-cpu/bin/vggt-cli ==
+  local_points       max 1.3349  med_rel 0.0094853  (gate med < 0.06)
+  points             max 1.4537  med_rel 0.010818  (gate med < 0.09)
+  rays               max 0.002455  med_rel 0.00059271  (gate med < 0.03)
+  conf               max 1.3818  med_rel 0.020952  (gate med < 0.3)
+  scale              ref 0.2886859  cpp 0.2876915  rel 0.003445  (gate < 0.045)
+  pose               max 0.025609  med_rel 0.0026403  (gate med < 0.06)
+  PRIOR GATE: PASS
+EXIT=0
+#### build-vulkan pi3x f16
+== pi3x f16 build-vulkan/bin/vggt-cli ==
+  local_points       max 1.2697  med_rel 0.00035633  (gate med < 0.02)
+  points             max 0.99698  med_rel 0.0020552  (gate med < 0.03)
+  rays               max 0.00063813  med_rel 0.00013815  (gate med < 0.01)
+  conf               max 0.74262  med_rel 0.0021168  (gate med < 0.1)
+  scale              ref 0.2886859  cpp 0.2886467  rel 0.000136  (gate < 0.015)
+  pose               max 0.004823  med_rel 0.00029502  (gate med < 0.02)
+  PRIOR GATE: PASS
+EXIT=0
+#### build-vulkan pi3x q8_0
+== pi3x q8_0 build-vulkan/bin/vggt-cli ==
+  local_points       max 1.2874  med_rel 0.0039596  (gate med < 0.06)
+  points             max 1.0403  med_rel 0.006343  (gate med < 0.09)
+  rays               max 0.00065356  med_rel 0.00011275  (gate med < 0.03)
+  conf               max 0.78692  med_rel 0.0033903  (gate med < 0.3)
+  scale              ref 0.2886859  cpp 0.2887033  rel 0.000060  (gate < 0.045)
+  pose               max 0.018866  med_rel 0.00091195  (gate med < 0.06)
+  PRIOR GATE: PASS
+EXIT=0
+#### build-vulkan pi3x q6_K
+== pi3x q6_K build-vulkan/bin/vggt-cli ==
+  local_points       max 1.352  med_rel 0.0023997  (gate med < 0.06)
+  points             max 1.2347  med_rel 0.008966  (gate med < 0.09)
+  rays               max 0.00095221  med_rel 0.0004292  (gate med < 0.03)
+  conf               max 1.4068  med_rel 0.012093  (gate med < 0.3)
+  scale              ref 0.2886859  cpp 0.2887525  rel 0.000231  (gate < 0.045)
+  pose               max 0.010838  med_rel 0.0018459  (gate med < 0.06)
+  PRIOR GATE: PASS
+EXIT=0
+PARITY_LOG_DONE

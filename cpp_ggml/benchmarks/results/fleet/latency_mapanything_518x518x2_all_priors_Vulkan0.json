@@ -1,0 +1,190 @@
+{
+  "cli": "build-vulkan/bin/vggt-cli",
+  "model": "mapanything",
+  "H": 518,
+  "W": 518,
+  "S": 2,
+  "repeats": 10,
+  "warmup": 3,
+  "tracking": false,
+  "f16_act": false,
+  "entries": {
+    "f16": {
+      "backend": "Vulkan0",
+      "inference_ms": {
+        "p50": 183.37,
+        "p95": 188.65,
+        "mean": 184.35
+      },
+      "stage_ms": {
+        "stage1_backbone": 0.0,
+        "stage2_aggregator": 0.0,
+        "stage3_heads": 0.0
+      },
+      "iterations_ms": [
+        178.83,
+        181.3,
+        182.37,
+        185.29,
+        184.48,
+        188.15,
+        187.95,
+        188.65,
+        183.13,
+        183.37
+      ],
+      "samples": [
+        {
+          "backend": "Vulkan0",
+          "S": 2,
+          "H": 518,
+          "W": 518,
+          "image_size": 512,
+          "resize_mode": "balanced",
+          "timing_ms": {
+            "load_model": 2057.5,
+            "preprocess": 4.44,
+            "inference_total": 183.37,
+            "write_outputs": 22.82,
+            "end_to_end": 7161.69,
+            "warmup": 3.0,
+            "repeats": 10.0,
+            "inference_p50": 183.37,
+            "inference_p95": 188.65,
+            "inference_mean": 184.35,
+            "iterations_ms": [
+              178.83,
+              181.3,
+              182.37,
+              185.29,
+              184.48,
+              188.15,
+              187.95,
+              188.65,
+              183.13,
+              183.37
+            ]
+          }
+        }
+      ]
+    },
+    "q8_0": {
+      "backend": "Vulkan0",
+      "inference_ms": {
+        "p50": 176.75,
+        "p95": 183.69,
+        "mean": 171.74
+      },
+      "stage_ms": {
+        "stage1_backbone": 0.0,
+        "stage2_aggregator": 0.0,
+        "stage3_heads": 0.0
+      },
+      "iterations_ms": [
+        176.75,
+        181.0,
+        180.52,
+        183.69,
+        180.79,
+        182.46,
+        146.61,
+        153.79,
+        165.24,
+        166.59
+      ],
+      "samples": [
+        {
+          "backend": "Vulkan0",
+          "S": 2,
+          "H": 518,
+          "W": 518,
+          "image_size": 512,
+          "resize_mode": "balanced",
+          "timing_ms": {
+            "load_model": 1191.93,
+            "preprocess": 4.11,
+            "inference_total": 166.59,
+            "write_outputs": 16.9,
+            "end_to_end": 3943.39,
+            "warmup": 3.0,
+            "repeats": 10.0,
+            "inference_p50": 176.75,
+            "inference_p95": 183.69,
+            "inference_mean": 171.74,
+            "iterations_ms": [
+              176.75,
+              181.0,
+              180.52,
+              183.69,
+              180.79,
+              182.46,
+              146.61,
+              153.79,
+              165.24,
+              166.59
+            ]
+          }
+        }
+      ]
+    },
+    "q5_K": {
+      "backend": "Vulkan0",
+      "inference_ms": {
+        "p50": 187.05,
+        "p95": 189.02,
+        "mean": 186.95
+      },
+      "stage_ms": {
+        "stage1_backbone": 0.0,
+        "stage2_aggregator": 0.0,
+        "stage3_heads": 0.0
+      },
+      "iterations_ms": [
+        186.04,
+        185.27,
+        184.18,
+        186.17,
+        187.23,
+        187.05,
+        188.66,
+        189.02,
+        187.57,
+        188.31
+      ],
+      "samples": [
+        {
+          "backend": "Vulkan0",
+          "S": 2,
+          "H": 518,
+          "W": 518,
+          "image_size": 512,
+          "resize_mode": "balanced",
+          "timing_ms": {
+            "load_model": 948.38,
+            "preprocess": 4.28,
+            "inference_total": 188.31,
+            "write_outputs": 16.85,
+            "end_to_end": 3819.41,
+            "warmup": 3.0,
+            "repeats": 10.0,
+            "inference_p50": 187.05,
+            "inference_p95": 189.02,
+            "inference_mean": 186.95,
+            "iterations_ms": [
+              186.04,
+              185.27,
+              184.18,
+              186.17,
+              187.23,
+              187.05,
+              188.66,
+              189.02,
+              187.57,
+              188.31
+            ]
+          }
+        }
+      ]
+    }
+  }
+}

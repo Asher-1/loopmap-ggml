@@ -30,7 +30,12 @@ exact F32 W8A16 row scale
 gates, the CUDA kernel-fusion/raw-F16/softmax work and the vectorized Vulkan
 exact dequant shader; `gate/gate_matrix.md`,
 `gate_fast/gate_matrix.md` and `gate_schedule/schedule_gate_matrix.md` record
-the final per-backend hashes.
+the final per-backend hashes. The 2026-12-21 rebuild adds the official
+multimodal geometric-input encoders to the MapAnything and Pi3X GGUFs and
+the C++ / C-API optional prior branches (`RuntimeOptions::geom_priors`,
+images-only graph unchanged); rebuilt GGUFs are
+`mapanything-{f16,q8_0,q5_K}` (2.638 / 1.575 / 1.150 GB) and
+`pi3x-{f16,q8_0,q6_K}` (2.776 / 1.527 / 1.204 GB).
 
 How to read the three columns of evidence:
 
@@ -42,7 +47,7 @@ How to read the three columns of evidence:
 
 ---
 
-## Multi-view evaluation headline (2026-12-17)
+## Multi-view evaluation headline (2026-12-17; default all-prior arms 2026-12-21)
 
 All model-quality accuracy claims in this file use **TDX-style ETH3D
 multi-view**. The retired 130-set 2-view tables and their derived
@@ -60,7 +65,13 @@ Protocol: official MapAnything ETH3DWAI random-walk covisibility sampling
 (seed 777, covisibility 0.025), views **2 / 4 / 8 / 16**, 1 set per
 (scene, count) pair = **50 sets** (13/13/13/11 per view count), equal weight
 per view count; 512×336 for patch-16 models (vggt-omega / pi4 / LoopMap)
-and 518×336 for patch-14 models (pi3x / mapanything / pi3 / vggt-1b). Raw
+and 518×336 for patch-14 models (pi3x / mapanything / pi3 / vggt-1b).
+MapAnything and Pi3X are multimodal models, so their default comparison
+rows feed all available ETH3D GT priors through the rebuilt C++ GGUFs/CLI:
+MapAnything rays + depth_along_ray + camera pose quats/trans + metric scale
+(official checkpoint-default config), Pi3X pixel intrinsics + z-depth +
+camera poses. Their images-only and GT-intrinsics arms are ablations, and
+the remaining models have no prior input path and run images-only. Raw
 per-set JSONs: `benchmarks/results/fleet/multiview/*.json`
 (`scripts/bench_multiview_fleet.py`). The common fleet panel stops at 16
 views because the reference CLI has no chunked schedule and 32 views OOMs
@@ -75,31 +86,50 @@ point.
 |---|---|---|---|---|---|---|
 | vggt-omega | 0.0252 / 0.0267 | 0.0165 / 0.0166 | 0.0075 / 0.0088 | 82.7 / 78.1 | 0.618 / 0.832 | 0.7694 / 0.7686 |
 | pi4 | 0.0302 / 0.0301 | 0.0230 / 0.0228 | 0.0102 / 0.0101 | 76.6 / 76.6 | 0.782 / 0.783 | 0.2024 / 0.2032 |
-| pi3x | 0.0354 / 0.0353 | 0.0290 / 0.0287 | 0.0152 / 0.0149 | 71.3 / 70.2 | 0.716 / 0.792 | 0.2567 / 0.2580 |
-| mapanything | 0.0560 / 0.0571 | 0.0458 / 0.0470 | 0.0235 / 0.0243 | 55.4 / 53.7 | 1.267 / 1.314 | 0.1631 / 0.1629 |
+| pi3x | 0.0117 / 0.0128 | 0.0062 / 0.0064 | 0.0043 / 0.0050 | 88.5 / 86.6 | 0.407 / 0.481 | 0.2165 / 0.2187 |
+| mapanything | 0.0489 / 0.0489 | 0.0433 / 0.0435 | 0.0092 / 0.0088 | 98.3 / 97.7 | 0.236 / 0.290 | 0.0357 / 0.0356 |
 | pi3 | 0.0558 / 0.0558 | 0.0448 / 0.0411 | 0.0290 / 0.0266 | 61.8 / 58.7 | 1.020 / 1.004 | 0.7348 / 0.7365 |
 | vggt-1b | 0.0436 / 0.0440 | 0.0365 / 0.0370 | 0.0196 / 0.0200 | 61.0 / 60.4 | 1.288 / 1.309 | 0.7856 / 0.7858 |
 | dust3r | — (pairwise only) | — | — | — | — | — |
 | loopmap | 0.0162 / 0.0166 | 0.0128 / 0.0130 | 0.0040 / 0.0039 | 91.8 / 91.8 | 0.277 / 0.294 | N/A |
 
 Tier names: vggt-omega=q6_K, pi4=q8_0, pi3x=q6_K, mapanything=q5_K,
-pi3=q5_K, vggt-1b=q8_0, loopmap=q8_0. LoopMap leads every comparable
-accuracy metric among the multi-view models: f16 AUC@5 91.8 vs VGGT-Ω 82.7,
-pi4 76.6, pi3x 71.3, pi3 61.8, vggt-1b 61.0, mapanything 55.4; depth AbsRel 0.0128 vs VGGT-Ω
-0.0165; pointmaps AbsRel 0.0162 vs 0.0252; ATE 0.0040 vs 0.0075; rot
-0.277° vs 0.618°. `loopmap-q8_0` tracks f16 within noise (AUC@5 91.8,
-depth 0.0130, pointmaps 0.0166, ATE 0.0039, rot 0.294°). LoopMap is
-scale-free by design, so `metric_scale_abs_rel` is N/A; reference non-metric
-rows carry arbitrary avg-dis proxies (only pi4 / pi3x / mapanything have a
-real metric-scale head).
+pi3=q5_K, vggt-1b=q8_0, loopmap=q8_0. LoopMap leads the ATE and ray error
+metrics among default rows and is the strongest images-only multi-view
+model: f16 AUC@5 91.8 vs VGGT-Ω 82.7, pi4 76.6, pi3x images-only 71.3, pi3
+61.8, vggt-1b 61.0; depth AbsRel 0.0128 vs VGGT-Ω 0.0165; pointmaps AbsRel
+0.0162 vs 0.0252; ATE 0.0040 vs 0.0075; rot 0.277° vs 0.618°. MapAnything's
+default all-prior arm leads pose AUC / rot / center / metric-scale across
+the fleet, Pi3X's all-prior arm leads dense z-depth / pointmaps, and
+LoopMap images-only stays ahead on ATE and ray error. `loopmap-q8_0`
+tracks f16 within noise (AUC@5 91.8, depth 0.0130, pointmaps 0.0166, ATE
+0.0039, rot 0.294°). LoopMap is scale-free by design, so
+`metric_scale_abs_rel` is N/A; reference non-metric rows carry arbitrary
+avg-dis proxies (only pi4 / pi3x / mapanything have a real metric-scale head).
 
-**Why MapAnything looks weak here.** Its 2-view multi-view result (AUC@5
-56.9, pointmaps 0.0497, depth 0.0431) is already low; a PyTorch MapAnything
-forward on the same 16-view set degrades the same way (set-0 AUC@5 29.0 vs
-CLI per-view mean 46.8). Its metric-scale error 0.163 is actually the best
-among the reference models, while pose/dense geometry degrade with view
-count — this is the checkpoint's behaviour on this protocol, not a
-CLI/format bug.
+**MapAnything and Pi3X default multimodal arms — why the images-only
+ablations look weak.** Both are unified multi-modal models whose official
+forward accepts geometric conditions; the table's mapanything and pi3x rows
+are therefore their C++ default all-prior arms. MapAnything feeds GT rays +
+depth_along_ray + camera pose quats/trans + metric scale (official
+checkpoint-default config), reaching AUC@5 98.3, ATE 0.0092, z-depth
+0.0433, pointmaps 0.0489, rot 0.236° and metric_scale 0.036 (q5_K: 97.7 /
+0.0088 / 0.0435 / 0.0489 / 0.290° / 0.0356); Pi3X feeds GT intrinsics + z-
+depth (`depthmap`) + camera poses, reaching pointmaps 0.0117, z-depth
+0.0062, ATE 0.0043, AUC@5 88.5, rot 0.407° and metric_scale 0.2165 (q6_K:
+0.0128 / 0.0064 / 0.0050 / 86.6 / 0.481° / 0.2187). On the **images-only
+ablations** the low scores are model behaviour, not a CLI/format bug:
+official PyTorch images-only reproduces the C++ rows (MapAnything AUC@5
+55.39 vs 55.4, Pi3X 71.74 vs 71.3). With only GT camera intrinsics
+(`calibrated_sfm`) MapAnything reaches AUC@5 67.5, ATE 0.0156, z-depth
+0.0325, pointmaps 0.0418; Pi3X reaches AUC@5 87.0, ATE 0.0065, z-depth
+0.0158, pointmaps 0.0218. All arms are in
+`benchmarks/results/fleet/prior_assisted/*.json`
+(`scripts/bench_prior_assisted_torch.py`, official PyTorch forward); C++
+all-prior parity is in
+`multiview/{mapanything,pi3x}_all_priors_*.json`. Only MapAnything and Pi3X
+accept official geometric priors; the other fleet models have no prior
+input path and stay images-only (oracle-prior arms are explicitly labelled).
 
 ### Official upstream multi-view context
 
@@ -128,9 +158,13 @@ point-map inlier 64.9% vs 37.5%.
 
 **Fleet multi-view accuracy vs latency.** Filled dots are each model's f16
 C++ tier on the TDX-style ETH3D multi-view protocol (2/4/8/16 views, 50
-sets); rings are the shipped K tier. LoopMap sits at the top-left of every
-comparable accuracy panel (the metric-scale panel marks it N/A for its
-scale-free output; latency is measured with its shipped adaptive loop).
+sets); rings are the shipped K tier. MapAnything and Pi3X default points use
+all available GT priors (official geometric modalities) and their 2026-12-21
+prior-mode CUDA latencies, while the other models are images-only. LoopMap
+has the lowest ATE and ray error and is the strongest images-only model;
+Pi3X all-prior leads z-depth/pointmaps; MapAnything all-prior leads pose AUC
+/ rot / metric-scale (the metric-scale panel marks LoopMap N/A for its
+scale-free output; latency is its shipped adaptive loop).
 Latency is the established steady-state S=2 square convention
 (512×512 patch-16 / 518×518 patch-14), not an accuracy metric; dust3r has no
 multi-view accuracy point.
@@ -140,16 +174,30 @@ multi-view accuracy point.
 **Fleet quantization Pareto (size vs multi-view accuracy).** Multi-view
 depth, ATE and metric-scale accuracy against GGUF file size. LoopMap is
 scale-free (no metric-scale head), so the third panel is intentionally N/A;
-the first two panels show LoopMap's f16/q8_0 points above the other models.
+Pi3X all-prior leads the depth panel and LoopMap leads the ATE panel.
 
 ![fleet size vs accuracy](../benchmarks/charts/fleet/size_vs_accuracy.png)
 
-**View-count curves.** f16 multi-view metrics for all fleet
-models at 2/4/8/16 views: LoopMap's margin over VGGT-Ω and the other
-feedforward baselines grows as more views are added (the multi-view regime
-the paper reports; the 2-view slice hides it).
+**View-count curves.** f16 multi-view metrics for all fleet models at
+2/4/8/16 views: MapAnything and Pi3X default curves use all available GT
+priors (MapAnything tracks toward 100 AUC@5 at low views before easing at
+16; Pi3X leads dense depth/pointmaps). LoopMap images-only keeps the best
+ATE and ray error across view counts and a growing lead over the other
+images-only baselines.
 
 ![fleet multi-view views vs metrics](../benchmarks/charts/fleet/multiview_views_vs_metrics.png)
+
+**Multimodal prior-assisted protocol.** MapAnything / Pi3X with GT priors
+(images-only and GT-intrinsics ablations; all available GT priors = default
+for both) on the same 50-set multi-view sampler; faint curves are LoopMap /
+VGGT-Ω C++ f16 images-only reference. Only MapAnything and Pi3X accept
+geometric priors; the other fleet models have no prior input path. C++
+MapAnything/Pi3X (`vggt-cli` + rebuilt GGUFs) consume the same optional
+prior files and emit the official multi-output contract; full tables and
+parity evidence in `benchmarks/charts/fleet/fleet_summary.md` and
+`benchmarks/results/fleet/README.md`.
+
+![multimodal prior-assisted](../benchmarks/charts/fleet/prior_assisted_multimodal.png)
 
 **LoopMap torch vs C++ multi-view reproducibility.** LoopMap torch (66-set
 PyTorch TDX reproduction, exact-FP32 metric path) against C++ CUDA f16 and
@@ -535,6 +583,8 @@ its tolerance row first; do not re-add or re-test them casually.
 
 ![fleet multi-view views vs metrics](../benchmarks/charts/fleet/multiview_views_vs_metrics.png)
 
+![multimodal prior-assisted](../benchmarks/charts/fleet/prior_assisted_multimodal.png)
+
 ### Reading caveats that apply to every table above
 
 - **`K_stop` is input-dependent.** A tier can agree with the reference on one
@@ -552,7 +602,9 @@ its tolerance row first; do not re-add or re-test them casually.
   pass 9/9 on the gate cells and still diverge on real data.
 - **Absolute milliseconds are not comparable across sessions.** Only the
   same-session interleaved arms are; the fleet chart rows share one unified
-  2026-12-17 session, while the per-model model-card latency tables below use
+  2026-12-17 session except the MapAnything / Pi3X CUDA/Vulkan C++ rows,
+  which use the 2026-12-21 prior-mode measurements on the same frames, while
+  the per-model model-card latency tables below use
   that same unified 512x512 fleet session for LoopMap (patch-16) and the
   fleet table uses 512/518 for all models. Do not mix in 336x512 kernel A/B
   timings when quoting fleet latency.
@@ -564,8 +616,8 @@ its tolerance row first; do not re-add or re-test them casually.
 | gate verdicts | `gate/*.json`, `gate_fast/*.json` |
 | official multi-view ETH3D | `bench_tdx_eth3d_merged.md` (2–32 views, 924 sets), `bench_tdx_tav2_wb_matched.md/.json`, `bench_tdx_scannetpp_matched.md/.json`, `fleet/multiview/*.json` |
 | paper TDX large-scene check (aligned) | adaptive 2–32: `bench_tdx_tav2_wb_matched.md/.json`, `bench_tdx_scannetpp_matched.md/.json`; fixed K=4: `bench_tdx_{tav2_wb,scannetpp}_fixed4.md/.json`; full paper counts 2–128 fixed K=1: `bench_tdx_{tav2_wb,scannetpp,eth3d}_views2_128_k1.md/.json` (pre-alignment `*_f32ref` / old files are marked SUPERSEDED) |
-| latency | `fleet/fleet_latency_unified.json` (same-session unified CPU/GPU/torch at 512/518; LoopMap model-card tables use its 512x512 rows) |
-| cross-model fleet charts (multi-view ETH3D 2/4/8/16, square 512/518 speed, 7 reference models + LoopMap) | `../benchmarks/charts/fleet/fleet_summary.md` (inputs under `benchmarks/results/fleet/`: `multiview/*.json`, `fleet_latency_unified.json`, `fleet_reference_gguf.json`; scripts `scripts/bench_multiview_fleet.py`, `scripts/bench_fleet_latency_unified.py`, `scripts/plot_fleet_comparison.py`) |
+| latency | `fleet/fleet_latency_unified.json` (same-session unified CPU/GPU/torch at 512/518; LoopMap model-card tables use its 512x512 rows) + `fleet/latency_{mapanything,pi3x}_518x518x2_all_priors_*.json` |
+| cross-model fleet charts (multi-view ETH3D 2/4/8/16, square 512/518 speed, 7 reference models + LoopMap) | `../benchmarks/charts/fleet/fleet_summary.md` (inputs under `benchmarks/results/fleet/`: `multiview/*.json` incl. `{mapanything,pi3x}_all_priors_*.json`, `prior_assisted/*.json`, `fleet_latency_unified.json`, `latency_{mapanything,pi3x}_*.json`, `fleet_reference_gguf.json`; scripts `scripts/bench_multiview_fleet.py`, `scripts/bench_prior_assisted_torch.py`, `scripts/bench_fleet_latency_unified.py`, `scripts/plot_fleet_comparison.py`) |
 | PyTorch/upstream check (scale-free N/A, paper ETH3D/TDX multi-view, local 66-set PyTorch, ggml vs torch parity) | `../benchmarks/results/fleet/pytorch_official_check.md` + `../benchmarks/results/fleet/pytorch_check/` |
 | weight error | `weight_error_budget_q8_0.json` |
 | memory schedule | `bench_memory.md` / `.json`; three-mode runtime evidence in `memory_modes_cuda.md` |

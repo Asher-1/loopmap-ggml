@@ -43,10 +43,99 @@ JSONs). q6_K's gate cells, probe evidence and chart were deleted with the
 tier on 2026-12-15 (its short "not supported" record is in
 `models/MODEL_CARDS.md`). Current headline numbers are `REPORT.md`,
 `../../models/MODEL_CARDS.md`, `../charts/fleet/fleet_summary.md`,
-`fleet/fleet_latency_unified.json` and `fleet/multiview/*.json`. The
+`fleet/fleet_latency_unified.json`, `fleet/multiview/*.json` and the separate
+multimodal prior-assisted `fleet/prior_assisted/*.json`. The
 converter, `cmp_gate_loopmap.TOL`, the gate matrix and every benchmark arm
 have no K-quant outtype/row/arm any more; reproducing those numbers would
 require re-adding the tier first.
+
+## Fleet multimodal prior-assisted re-evaluation and C++ multimodal integration (2026-12-21)
+
+Prompted by a review that MapAnything is a unified multi-modal architecture
+whose reconstruction metrics rise sharply when priors are supplied, and
+that the C++ integration must match the official PyTorch-CUDA optional
+input/output contract. Final scope (both prior-capable fleet models, final
+after the S=16 OOM fix):
+
+- **MapAnything and Pi3X default comparison arms = all available GT priors.**
+  MapAnything feeds the official checkpoint-default geometric config
+  (`overall_prob=1`, `dropout_prob=0`, `ray_dirs_prob=1`, `depth_prob=1`,
+  `cam_prob=1`, `sparse_depth_prob=0`) with GT rays + `depth_along_ray` +
+  camera pose quats/trans + metric scale; Pi3X feeds its official multimodal
+  forward conditions `intrinsics=K`, `depths=depthmap` (z-depth) and
+  `poses=camera_pose` 4x4. Same 50-set TDX-style ETH3D sampler
+  (`scripts/bench_prior_assisted_torch.py` for torch,
+  `scripts/bench_multiview_fleet.py --prior-mode all_priors` for C++: seed
+  777, covisibility 0.025, views 2/4/8/16, 13/13/13/11 sets, 518x336, equal
+  weight per view count, metric code with TF32 off):
+  - C++ MapAnything f16 (rebuilt multimodal GGUF): AUC@1/5/30 95.05 / 98.25 /
+    99.63, ATE 0.00923, ray 0.243°, z-depth 0.04331, pointmaps 0.04889, rot
+    0.236°, center 0.401, metric_scale 0.0357; q5_K: 92.54 / 97.72 / 99.51,
+    0.00878, 0.244°, 0.04346, 0.04894, 0.290°, 0.472, 0.0356.
+    Official PyTorch all-prior matches at rounding level: AUC@1/5/30
+    95.03 / 98.25 / 99.64, ATE 0.00931, ray 0.243°, z-depth 0.04329,
+    pointmaps 0.04890, rot 0.236°, center 0.399, metric_scale 0.0366.
+  - C++ Pi3X f16: AUC@1/5/30 73.07 / 88.51 / 97.83, ATE 0.00433, ray 0.245°,
+    z-depth 0.00625, pointmaps 0.01170, rot 0.407°, center 1.064,
+    metric_scale 0.2165; q6_K: 63.58 / 86.58 / 97.54, 0.00497, 0.248°,
+    0.00642, 0.01278, 0.481°, 1.166, 0.2187. Official PyTorch all-prior:
+    AUC@5 88.56, ATE 0.00430, z-depth 0.0062, pointmaps 0.01148, rot 0.409°,
+    metric_scale 0.2158.
+  - Landed `fleet/multiview/{mapanything,pi3x}_all_priors_*.json`;
+    `charts/fleet/prior_assisted_multimodal.png` replaces the earlier
+    GT-intrinsics-only chart.
+- **Ablations / fairness:** images-only scores (MapAnything C++ f16 AUC@5
+  55.4 / ATE 0.0235; Pi3X 71.3 / 0.0152; official PyTorch images-only
+  reproduces both, 55.39 / 71.74) and GT-intrinsics-only arms (MapAnything
+  torch AUC@5 67.5, ATE 0.0156; Pi3X 87.01 / 0.0065) stay separate in
+  `fleet/prior_assisted/*.json`; images-only was never a harness bug, it is
+  model behaviour on that ablation. The other five fleet models have no
+  prior input path and stay images-only. LoopMap remains scale-free
+  (metric-scale N/A), the strongest images-only model, and leads ATE and ray
+  error among default rows; MapAnything all-prior leads pose AUC / rot /
+  center / metric-scale; Pi3X all-prior leads dense z-depth / pointmaps.
+- **C++ multimodal integration (MultiViewRecon, 2026-12-21):** the converters
+  keep the official geometric-input encoders (MapAnything
+  `ray_dirs_encoder.*`, `depth_encoder.*`, `depth_scale_encoder.*`,
+  `cam_rot_encoder.*`, `cam_trans_encoder.*`, `cam_trans_scale_encoder.*`,
+  `fusion_norm_layer.*`; Pi3X `ray_embed`, `depth_encoder`, `depth_emb`,
+  `pose_inject_blk`; GGUF metadata `*.multimodal=1`). Rebuilt
+  `models/gguf/mapanything-{f16,q8_0,q5_K}.gguf` (2.638 / 1.575 / 1.150 GB;
+  images-only backups `mapanything-*-images_only.gguf`) and
+  `pi3x-{f16,q8_0,q6_K}.gguf` (2.776 / 1.527 / 1.204 GB). `vggt-cli` accepts
+  `--rays`, `--intrinsics`, `--depth`, `--depth-z`, `--poses`,
+  `--pose-quats/--pose-trans`, `--is-metric-scale 0|1`,
+  `--ignore-depth-scale`, `--ignore-pose-scale` and bin-list tokens
+  `rays= intrinsics= depth= depth_z= poses= pose_quats= pose_trans= metric=`;
+  the C ABI v2 exposes the same prior inputs. Outputs follow the official
+  contract: `.pose.bin`, `.pose_raw.bin`, `.local_points.bin` (= pts3d_cam),
+  `.points.bin`, `.ray_directions.bin`, `.depth.bin` (camera-frame z for
+  the pi3/mapanything family), `.depth_along_ray.bin`, `.depth_z.bin`,
+  `.intrinsics.bin`, `.conf.bin`, `.mask.bin` (sigmoid),
+  `.non_ambiguous_mask.bin`, `.non_ambiguous_mask_logits.bin`, `.scale.bin`.
+  The 2026-12-21 graph fix chunks large `conv_2d_f32` batch axes to remove the
+  MapAnything f16 S=16 all-prior OOM (pool 15,068.7 MiB -> fits); all
+  fleet JSONs were re-run with the final binary and are numerically identical
+  to the pre-fix artifacts.
+- **Parity evidence:** `MultiViewRecon/scripts/test_multimodal_parity.py`
+  logs **18/18 PASS** across mapanything/pi3x x tiers x CPU/CUDA/Vulkan
+  (`fleet/multimodal_parity_2026-12-21.txt`; CUDA mapanything f16: rays
+  med_rel 1.2e-4, depth_along_ray 5.8e-4, pts3d_cam 6.8e-4, depth_z 5.3e-4,
+  pts3d 6.4e-4, conf 3.0e-3, scale rel 6.8e-5, pose med_rel 8.2e-6,
+  `non_ambiguous_mask` disagree 0). Full 50-set C++ f16/K means match the
+  official PyTorch all-prior arms at rounding level (see numbers above).
+  `test_capi` on `mapanything-f16.gguf` passes `run_frames_priors`, `prior
+  outputs present/finite`, `mapanything prior output extras present` and
+  `images-only after prior run`. Images-only on the rebuilt GGUFs stays
+  bit-identical to the legacy path.
+- **Reproduce:** `python3 scripts/bench_prior_assisted_torch.py --arch
+  mapanything|pi3x --mode images_only|intrinsics_prior|all_priors --out
+  <json>`; `python3 scripts/bench_multiview_fleet.py --arch
+  mapanything|pi3x --gguf <rebuilt> --prior-mode all_priors --out
+  benchmarks/results/fleet/multiview/
+  {mapanything,pi3x}_all_priors_{f16,K}.json`; `python3
+  scripts/plot_fleet_comparison.py`.
+
 
 ## Upstream research and trade-offs (2026-12-17)
 

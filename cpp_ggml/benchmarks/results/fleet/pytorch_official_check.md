@@ -133,6 +133,47 @@ JSONs) and `benchmarks/results/fleet/fleet_latency_unified.json`.
   (`DSC_0439`) measured AUC@1/5/30 100/100/100 with rot 0.50° under TF32 off
   vs 0/80/96.7 with rot 1.74° under TF32 on.
 
+## 6. Multimodal prior-assisted protocol (MapAnything / Pi3X)
+
+MapAnything and Pi3X are unified multi-modal models whose official forwards
+accept geometric conditions; their default comparison arms in this
+repository therefore feed every available ETH3D GT prior:
+- MapAnything (`ray_directions_cam`, `depth_along_ray`,
+  `camera_pose_quats/trans`, `is_metric_scale=True`; official
+  checkpoint-default config);
+- Pi3X (`intrinsics=K`, `depths=depthmap` z-depth, `poses=camera_pose` 4x4).
+Their images-only and GT-intrinsics-only arms are reported as ablations.
+Only MapAnything and Pi3X accept geometric priors; the other fleet models
+have no prior input path and stay images-only. Evaluated on the identical
+50-set TDX-style sampler (`scripts/bench_prior_assisted_torch.py`,
+`fleet/prior_assisted/*.json`, official PyTorch arms, metrics TF32-off; C++
+all-prior parity in `fleet/multiview/{mapanything,pi3x}_all_priors_*.json`:
+MapAnything f16 AUC@5 98.25 / ATE 0.00923, q5_K 97.72 / 0.00878; Pi3X f16
+AUC@5 88.51 / ATE 0.00433, q6_K 86.58 / 0.00497):
+
+- MapAnything: images-only AUC@5 55.39 → GT intrinsics 67.53 → all GT
+  priors (default) **98.25**; ATE 0.0236 → 0.0156 → **0.0093**; z_depth
+  0.0459 → 0.0325 → **0.0433**; pointmaps 0.0561 → 0.0418 → **0.0489**;
+  metric_scale 0.1635 → 0.1553 → **0.0366**.
+- Pi3X: images-only AUC@5 71.74 → GT intrinsics 87.01 → all GT priors
+  (default) **88.56**; ATE 0.0151 → 0.0065 → **0.0043**; z_depth 0.0291 →
+  0.0158 → **0.0062**; pointmaps 0.0356 → 0.0218 → **0.0115**; metric_scale
+  0.2569 → 0.2504 → **0.2158**.
+
+The C++ integration is not images-only any more: `MultiViewRecon` now keeps
+the geometric-input encoders in the rebuilt MapAnything/Pi3X GGUFs,
+implements the official ray/intrinsics/depth/pose fusion graph and accepts
+the same prior files in `vggt-cli` (`--rays`, `--intrinsics`, `--depth`,
+`--depth-z`, `--poses`, `--pose-quats/--pose-trans`, `--is-metric-scale`,
+or bin-list tokens), emitting the official output contract
+(`.pose.bin`, `.pose_raw.bin`, `.local_points.bin` = pts3d_cam,
+`.points.bin`, `.ray_directions.bin`, `.depth.bin` = camera-frame z,
+`.depth_along_ray.bin`, `.depth_z.bin`, `.intrinsics.bin`, `.conf.bin`,
+`.mask.bin` = sigmoid, `.non_ambiguous_mask.bin`,
+`.non_ambiguous_mask_logits.bin`, `.scale.bin`). Full tables, fairness
+boundary and the per-view chart: `benchmarks/charts/fleet/fleet_summary.md`
+(`prior_assisted_multimodal.png`).
+
 ## Bottom line
 
 - LoopMap has no metric-scale output because it is genuinely scale-free;

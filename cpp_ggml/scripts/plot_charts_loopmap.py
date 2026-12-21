@@ -962,14 +962,51 @@ def write_report(summary, charts, levers, out):
             if cap:
                 L += [cap, ""]
     fleet_dir = Path(out).parent.parent / "charts" / "fleet"
+    fleet_sum = load(fleet_dir / "fleet_summary.json") or {}
+    prior_arms = fleet_sum.get("_prior_assisted", {}).get("arms", {})
+    prior_note = ""
+    if "mapanything" in prior_arms and "pi3x" in prior_arms:
+        ma_io = prior_arms["mapanything"]["images_only"]["final"]["pose_auc_5"]
+        ma_pr = prior_arms["mapanything"]["intrinsics_prior"]["final"][
+            "pose_auc_5"
+        ]
+        ma_all = (
+            prior_arms["mapanything"]
+            .get("all_priors", {})
+            .get("final", {})
+            .get("pose_auc_5", ma_pr)
+        )
+        pi_io = prior_arms["pi3x"]["images_only"]["final"]["pose_auc_5"]
+        pi_pr = prior_arms["pi3x"]["intrinsics_prior"]["final"]["pose_auc_5"]
+        pi_all = (
+            prior_arms["pi3x"]
+            .get("all_priors", {})
+            .get("final", {})
+            .get("pose_auc_5", pi_pr)
+        )
+        prior_note = (
+            "On images-only MapAnything's low score reproduces in official "
+            "PyTorch (not a harness bug). Both multimodal models default to "
+            "their all available GT priors arm: MapAnything (rays + depth + "
+            "poses + metric; official checkpoint-default config) rises "
+            f"AUC@5 {ma_io:.1f} → {ma_all:.1f} (GT intrinsics only "
+            f"{ma_pr:.1f}); Pi3X (intrinsics + z-depth + poses) rises "
+            f"{pi_io:.1f} → {pi_all:.1f} (GT intrinsics only "
+            f"{pi_pr:.1f}). C++ MapAnything/Pi3X (`vggt-cli` + rebuilt "
+            "GGUFs) are the default arms and emit the official multi-output "
+            "contract. "
+        )
     fleet_imgs = [
         (
             "accuracy_vs_latency.png",
             "Fleet accuracy vs latency: TDX-style ETH3D multi-view accuracy "
             "(2/4/8/16 views, 50 sets, C++ f16) against CUDA P50 latency "
-            "(S=2 square, 512x512 patch-16 / 518x518 patch-14). LoopMap's "
-            "rings carry its q8_0 tier; dust3r is pair-wise (no multi-view "
-            "accuracy point).",
+            "(S=2 square, 512x512 patch-16 / 518x518 patch-14). MapAnything "
+            "and Pi3X default accuracy points use all available GT priors "
+            "(official geometric modalities) and their 2026-12-21 "
+            "prior-mode CUDA latencies; other models are images-only. "
+            "LoopMap's rings carry its q8_0 tier; dust3r is pair-wise (no "
+            "multi-view accuracy point).",
         ),
         (
             "size_vs_accuracy.png",
@@ -980,14 +1017,29 @@ def write_report(summary, charts, levers, out):
         (
             "multiview_views_vs_metrics.png",
             "Multi-view view-count curves (2/4/8/16 views) for every fleet "
-            "model's f16 tier: LoopMap's advantage grows with view count.",
+            "model's f16 tier: MapAnything and Pi3X default curves use all "
+            "available GT priors (MapAnything leads pose AUC/rot/metric-"
+            "scale; Pi3X leads dense depth/pointmaps; LoopMap images-only "
+            "leads ATE/ray); other models are images-only.",
         ),
         (
             "speedup_vs_torch.png",
             "Fleet speedup against the common same-session torch fp32 CUDA "
             "baseline for every model at S=2 square 512/518 latency "
             "(LoopMap's official bf16 recipe is recorded separately "
-            "in `fleet_latency_unified.json`).",
+            "in `fleet_latency_unified.json`; MapAnything/Pi3X C++ bars use "
+            "the 2026-12-21 prior-mode latency).",
+        ),
+        (
+            "prior_assisted_multimodal.png",
+            "Multimodal prior-assisted protocol: MapAnything / Pi3X with GT "
+            "priors (images-only and GT-intrinsics ablations; all available "
+            "GT priors = default for both) on the same 50-set multi-view "
+            "sampler; faint curves are LoopMap / VGGT-Ω C++ f16 images-only "
+            "reference. Only these two models accept geometric priors; "
+            "other fleet models have no prior input path. C++ "
+            "MapAnything/Pi3X support the same optional priors and official "
+            "output contract.",
         ),
     ]
     if fleet_dir.exists():
@@ -1001,12 +1053,10 @@ def write_report(summary, charts, levers, out):
             "curves and the 924-set 2–32-view merged multi-view table; "
             "2-view is reference only (12/13 sets match and `DSC_0634` "
             "differs by one 20-point AUC@5 bin while its continuous metrics "
-            "agree closely). "
-            "MapAnything's low multi-view score is model behaviour, not a "
-            "harness bug: PyTorch on the same 16-view set degrades the same "
-            "way. Numbers and provenance: "
-            "`../charts/fleet/fleet_summary.md` and "
-            "`fleet/multiview/*.json`.",
+            "agree closely). " + prior_note + "Numbers and provenance: "
+            "`../charts/fleet/fleet_summary.md`, "
+            "`fleet/multiview/*.json` and "
+            "`fleet/prior_assisted/*.json`.",
             "",
         ]
         for fn, caption in fleet_imgs:

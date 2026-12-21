@@ -1,5 +1,5 @@
 {
- "_note": "Reference GGUF sizes/resolutions for fleet charts, read from the shipped GGUF files (MultiViewRecon/models/gguf and cpp_ggml/models/gguf) on 2026-12-17. Contains no accuracy or latency fields.",
+ "_note": "Reference GGUF sizes/resolutions for fleet charts, read from the shipped GGUF files (MultiViewRecon/models/gguf and cpp_ggml/models/gguf): other models 2026-12-17; mapanything and pi3x rebuilt 2026-12-21 with the official geometric-input encoders for multimodal priors (mapanything f16 2.638 GB / q8_0 1.575 GB / q5_K 1.150 GB; pi3x f16 2.776 GB / q8_0 1.527 GB / q6_K 1.204 GB). Contains no accuracy or latency fields.",
  "vggt-omega": {
   "res": "512x512",
   "gguf_gb": {
@@ -18,17 +18,17 @@
  "pi3x": {
   "res": "518x518",
   "gguf_gb": {
-   "f16": 2.035329344,
-   "q8_0": 1.128469184,
-   "q6_K": 0.894197024
+   "f16": 2.775827104,
+   "q8_0": 1.526869024,
+   "q6_K": 1.204221568
   }
  },
  "mapanything": {
   "res": "518x518",
   "gguf_gb": {
-   "f16": 2.950534656,
-   "q8_0": 1.324961824,
-   "q5_K": 0.900175648
+   "f16": 2.638271264,
+   "q8_0": 1.575368256,
+   "q5_K": 1.149590848
   }
  },
  "pi3": {

@@ -34,7 +34,18 @@ removed together with their converter / gate / benchmark support;
 2026-12-17 cleanup; sections below that cite them record historical
 measurements only. Current accuracy headlines use the TDX-style ETH3D
 multi-view protocol (`bench_multiview_fleet.py`, `fleet/README.md`); fleet
-latency is `fleet/fleet_latency_unified.json`.
+latency is `fleet/fleet_latency_unified.json` (MapAnything / Pi3X CUDA /
+Vulkan C++ rows use the 2026-12-21 prior-mode latency files). MapAnything
+and Pi3X are multimodal: their default comparison arms feed all available
+GT priors (MapAnything rays + depth_along_ray + camera poses + metric scale;
+Pi3X intrinsics + z-depth + camera poses) via the rebuilt C++ GGUFs/CLI
+(`fleet/multiview/{mapanything,pi3x}_all_priors_*.json`); images-only and
+GT-intrinsics arms are ablations in `fleet/prior_assisted/*.json`
+(`bench_prior_assisted_torch.py`). The C++ multimodal runtime
+(MapAnything / Pi3X: `--rays/--intrinsics/--depth/--depth-z/--poses/
+--pose-quats/--pose-trans/--is-metric-scale`) emits the official output
+contract; only MapAnything and Pi3X have a prior input path, the other
+fleet models stay images-only.
 
 ## Iron rules
 
