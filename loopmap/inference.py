@@ -619,95 +619,22 @@ class LoopMapper:
         previous_acc = getattr(self.model, "accelerated_inference", None)
         model_is_w8 = has_w8a16_weights(self.model)
 
-        if sequence_parallel and (
-            memory_efficient is False or memory_efficient == "off"
-        ):
-            raise ValueError(
-                "sequence_parallel=True requires memory_efficient to be "
-                "enabled."
-            )
-        explicit_qw: bool | None = None
-        if isinstance(memory_efficient, MemoryEfficientInference):
-            explicit_qw = memory_efficient.quantize_weights
-        elif (
-            isinstance(memory_efficient, Mapping)
-            and "quantize_weights" in memory_efficient
-        ):
-            qw_val = memory_efficient["quantize_weights"]
-            if not isinstance(qw_val, bool):
-                raise ValueError(
-                    "memory_efficient.quantize_weights must be a bool, "
-                    f"got {qw_val!r}."
-                )
-            explicit_qw = qw_val
-
-        if explicit_qw is False and model_is_w8:
-            raise ValueError(
-                "Trunk weights were quantized to INT8 (W8A16) when this "
-                "LoopMapper was initialized; construct a new LoopMapper with "
-                "memory_efficient={'quantize_weights': False} or "
-                "memory_efficient='off' for unquantized FP32 weights."
-            )
-        if (
-            isinstance(memory_efficient, Mapping)
-            and explicit_qw is True
-            and not model_is_w8
-            and is_accelerator_device(self.device)
-        ):
-            raise ValueError(
-                "Cannot quantize trunk weights to W8A16 in a per-call "
-                "override; construct LoopMapper with memory_efficient='auto' "
-                "to enable W8A16 at initialization."
-            )
+        self._validate_loop_memory_override(
+            memory_efficient,
+            model_is_w8=model_is_w8,
+            sequence_parallel=sequence_parallel,
+        )
 
         try:
-            if (
-                resume is not None
-                and accelerate is None
-                and memory_efficient is None
-                and not sequence_parallel
-            ):
-                active_acc = resume._resolved_accelerated
-                active_mem = resume._resolved_memory_efficient
-            elif accelerate is None and memory_efficient is None:
-                active_acc = previous_acc
-                active_mem = previous_me
-                if sequence_parallel and active_mem is None:
-                    if (
-                        self._memory_option is False
-                        or self._memory_option == "off"
-                    ):
-                        raise ValueError(
-                            "sequence_parallel=True requires memory_efficient "
-                            "to be enabled."
-                        )
-                    active_mem = (
-                        default_memory_for_accelerated(active_acc, self.device)
-                        if active_acc is not None
-                        else MemoryEfficientInference.from_preset("on")
-                    )
-            else:
-                eff_acc_opt = (
-                    self._accelerate_option
-                    if accelerate is None
-                    else accelerate
-                )
-                eff_mem_opt = (
-                    self._memory_option
-                    if memory_efficient is None
-                    else memory_efficient
-                )
-                active_acc, active_mem = self._resolve_schedules(
-                    accelerate=eff_acc_opt,
-                    memory_efficient=eff_mem_opt,
-                    sequence_parallel=sequence_parallel,
-                )
-
-            if (
-                active_mem is not None
-                and active_mem.quantize_weights != model_is_w8
-            ):
-                active_mem = replace(active_mem, quantize_weights=model_is_w8)
+            active_acc, active_mem = self._resolve_loop_schedules(
+                accelerate=accelerate,
+                memory_efficient=memory_efficient,
+                resume=resume,
+                sequence_parallel=sequence_parallel,
+                previous_acc=previous_acc,
+                previous_me=previous_me,
+                model_is_w8=model_is_w8,
+            )
 
             self.model.accelerated_inference = active_acc
             self.model.memory_efficient_inference = active_mem
@@ -778,6 +705,110 @@ class LoopMapper:
             self.model.memory_efficient_inference = previous_me
             self.model.accelerated_inference = previous_acc
 
+    def _validate_loop_memory_override(
+        self,
+        memory_efficient: MemoryOptions | None,
+        *,
+        model_is_w8: bool,
+        sequence_parallel: bool,
+    ) -> None:
+        if sequence_parallel and (
+            memory_efficient is False or memory_efficient == "off"
+        ):
+            raise ValueError(
+                "sequence_parallel=True requires memory_efficient to be "
+                "enabled."
+            )
+        explicit_qw: bool | None = None
+        if isinstance(memory_efficient, MemoryEfficientInference):
+            explicit_qw = memory_efficient.quantize_weights
+        elif (
+            isinstance(memory_efficient, Mapping)
+            and "quantize_weights" in memory_efficient
+        ):
+            qw_val = memory_efficient["quantize_weights"]
+            if not isinstance(qw_val, bool):
+                raise ValueError(
+                    "memory_efficient.quantize_weights must be a bool, "
+                    f"got {qw_val!r}."
+                )
+            explicit_qw = qw_val
+
+        if explicit_qw is False and model_is_w8:
+            raise ValueError(
+                "Trunk weights were quantized to INT8 (W8A16) when this "
+                "LoopMapper was initialized; construct a new LoopMapper with "
+                "memory_efficient={'quantize_weights': False} or "
+                "memory_efficient='off' for unquantized FP32 weights."
+            )
+        if (
+            isinstance(memory_efficient, Mapping)
+            and explicit_qw is True
+            and not model_is_w8
+            and is_accelerator_device(self.device)
+        ):
+            raise ValueError(
+                "Cannot quantize trunk weights to W8A16 in a per-call "
+                "override; construct LoopMapper with memory_efficient='auto' "
+                "to enable W8A16 at initialization."
+            )
+
+    def _resolve_loop_schedules(
+        self,
+        *,
+        accelerate: AccelerateOptions | None,
+        memory_efficient: MemoryOptions | None,
+        resume: LoopState | None,
+        sequence_parallel: bool,
+        previous_acc: AcceleratedInference | None,
+        previous_me: MemoryEfficientInference | None,
+        model_is_w8: bool,
+    ) -> tuple[AcceleratedInference | None, MemoryEfficientInference | None]:
+        if (
+            resume is not None
+            and accelerate is None
+            and memory_efficient is None
+            and not sequence_parallel
+        ):
+            active_acc = resume._resolved_accelerated
+            active_mem = resume._resolved_memory_efficient
+        elif accelerate is None and memory_efficient is None:
+            active_acc = previous_acc
+            active_mem = previous_me
+            if sequence_parallel and active_mem is None:
+                if self._memory_option is False or self._memory_option == "off":
+                    raise ValueError(
+                        "sequence_parallel=True requires memory_efficient "
+                        "to be enabled."
+                    )
+                active_mem = (
+                    default_memory_for_accelerated(active_acc, self.device)
+                    if active_acc is not None
+                    else MemoryEfficientInference.from_preset("on")
+                )
+        else:
+            eff_acc_opt = (
+                self._accelerate_option if accelerate is None else accelerate
+            )
+            eff_mem_opt = (
+                self._memory_option
+                if memory_efficient is None
+                else memory_efficient
+            )
+            active_acc, active_mem = self._resolve_schedules(
+                accelerate=eff_acc_opt,
+                memory_efficient=eff_mem_opt,
+                sequence_parallel=sequence_parallel,
+            )
+
+        if (
+            active_mem is not None
+            and active_mem.quantize_weights != model_is_w8
+        ):
+            active_mem = replace(active_mem, quantize_weights=model_is_w8)
+
+        return active_acc, active_mem
+
     def _resumable_loop(
         self,
         images: Tensor | None,
@@ -789,37 +820,15 @@ class LoopMapper:
     ) -> LoopResult:
         """Retain the state of the same inference schedule for one sequence."""
         settings = self._state_settings()
-        if resume is None:
-            images = _validate_images(images)
-            config = _stopping_config(adaptive_stopping, max_steps)
-            first_step = 1
-        else:
-            if images is not None:
-                raise ValueError("pass either images or resume, not both")
-            if resume._owner is not self._state_owner:
-                raise ValueError(
-                    "resume state belongs to a different LoopMapper"
-                )
-            if resume._settings != settings:
-                raise ValueError("a resumed loop keeps its inference settings")
-            if max_steps is None:
-                raise ValueError("max_steps is required when resuming a loop")
-            max_steps = positive_int(max_steps, "max_steps")
-            if max_steps <= resume.steps_done:
-                raise ValueError(
-                    f"max_steps ({max_steps}) must exceed the passes already "
-                    f"run ({resume.steps_done})"
-                )
-            config = replace(resume.stopping.config, max_steps=max_steps)
-            if (
-                adaptive_stopping is not None
-                and _stopping_config(adaptive_stopping, max_steps) != config
-            ):
-                raise ValueError("a resumed loop keeps its stopping rule")
-            first_step = resume.steps_done + 1
-        max_steps = config.max_steps
-        decode = validated_decode_steps(
-            decode_steps or (), max_steps, first_step=first_step
+        images, config, first_step, max_steps, decode = (
+            self._validate_resumable_request(
+                images,
+                max_steps=max_steps,
+                decode_steps=decode_steps,
+                adaptive_stopping=adaptive_stopping,
+                resume=resume,
+                settings=settings,
+            )
         )
         decode_set = set(decode)
 
@@ -924,3 +933,49 @@ class LoopMapper:
             state.stopping.signal_history()[:, 0].tolist(),
             state,
         )
+
+    def _validate_resumable_request(
+        self,
+        images: Tensor | None,
+        *,
+        max_steps: int | None,
+        decode_steps: Sequence[int] | None,
+        adaptive_stopping: StoppingOptions | None,
+        resume: LoopState | None,
+        settings: tuple[object, ...],
+    ) -> tuple[
+        Tensor | None, AdaptiveStoppingConfig, int, int, tuple[int, ...]
+    ]:
+        if resume is None:
+            images = _validate_images(images)
+            config = _stopping_config(adaptive_stopping, max_steps)
+            first_step = 1
+        else:
+            if images is not None:
+                raise ValueError("pass either images or resume, not both")
+            if resume._owner is not self._state_owner:
+                raise ValueError(
+                    "resume state belongs to a different LoopMapper"
+                )
+            if resume._settings != settings:
+                raise ValueError("a resumed loop keeps its inference settings")
+            if max_steps is None:
+                raise ValueError("max_steps is required when resuming a loop")
+            max_steps = positive_int(max_steps, "max_steps")
+            if max_steps <= resume.steps_done:
+                raise ValueError(
+                    f"max_steps ({max_steps}) must exceed the passes already "
+                    f"run ({resume.steps_done})"
+                )
+            config = replace(resume.stopping.config, max_steps=max_steps)
+            if (
+                adaptive_stopping is not None
+                and _stopping_config(adaptive_stopping, max_steps) != config
+            ):
+                raise ValueError("a resumed loop keeps its stopping rule")
+            first_step = resume.steps_done + 1
+        max_steps = config.max_steps
+        decode = validated_decode_steps(
+            decode_steps or (), max_steps, first_step=first_step
+        )
+        return images, config, first_step, max_steps, decode
