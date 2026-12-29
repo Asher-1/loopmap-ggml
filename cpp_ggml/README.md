@@ -400,7 +400,10 @@ or inference semantics); `08f4522`'s Gradio/SLAM changes, the five commits
 through `6db89ea`, and `7b8a2a7` (multi-hardware accelerated inference across
 NVIDIA CUDA, AMD ROCm, Intel XPU, Apple MPS/MLX and CPU, plus the
 `AcceleratedInference.backend` selector) are aligned in the Python reference
-tree. The pure C++ path exposes the same unified options through the CLI
+tree, and the eight commits through `9fc415c` (the fork merge of
+`facebookresearch:main` at `551a64e`) are behavior-preserving Python helper
+extractions with no model, CLI, schedule or numeric change. The pure C++ path
+exposes the same unified options through the CLI
 and C API below, but it does not wrap the Python web demos: its user-facing
 surface is `loopmap-cli` / `loopmap_run_*` and the reconstruction scripts.
 

@@ -49,6 +49,47 @@ converter, `cmp_gate_loopmap.TOL`, the gate matrix and every benchmark arm
 have no K-quant outtype/row/arm any more; reproducing those numbers would
 require re-adding the tier first.
 
+## Fork sync through upstream 9fc415c (2026-12-29)
+
+`Asher-1/loopmap-ggml` main fast-forwarded to `9fc415c`
+(`Merge branch 'facebookresearch:main' into main`), which merges upstream
+`facebookresearch/loopmap` main at `551a64e` and adds eight Python-only
+commits. All eight are behavior-preserving extractions of existing
+validation/schedule helpers; no model, CLI, schedule, state or numeric
+semantics changed, so the C++ runtime needs no code change:
+
+- `11604bf` Separate acceleration preset resolution and Triton validation
+  (#23) — `loopmap/models/accelerated/config.py`
+- `7f1723b` Split memory benchmark setup and reporting (#22) —
+  `loopmap/cli/benchmark_memory.py`
+- `ebbf847` Extract parser and output validation from infer main (#29) —
+  `loopmap/cli/infer.py`
+- `4e4e8a8` Extract sequence-parallel worker preflight (#30), `0d60a92`
+  Extract per-call sequence-parallel schedule checks —
+  `loopmap/sequence_parallel.py`
+- `ee25209` Split accelerated global attention scheduling —
+  `loopmap/models/accelerated/schedule.py`
+- `b02f656` Separate inference schedule validation and selection (#24),
+  `551a64e` Separate resumable inference request validation (#25) —
+  `loopmap/inference.py`
+- `9fc415c` Merge branch 'facebookresearch:main' into main
+
+Verification on the synced tree (2026-12-29):
+
+- **C++ CPU tests:** `test_schedule_options`, `test_capi` (cpu parity and
+  cpu fast), `test_s2_independence`, `test_schedule_equivalence` (tiny),
+  `test_sp_dist` (cpu), `test_fa_f32acc` (cpu) and `test_loop_parity` (tiny
+  fixed-K vs the re-synced torch reference) PASS;
+  `scripts/verify_ggml_patch_stack.sh` PASS (4 patches, byte-identical).
+- **Tiny gate:** `cpu-tiny-{fixed,adaptive,firing}` PASS against freshly
+  dumped references from the synced Python tree (`cmp_gate_loopmap.py`:
+  pose/c2w/intrinsics/depth/points all at the f32 rounding floor, ~1e-6).
+- **Python suite:** `pytest -m 'not cuda'` 120 passed, 14 skipped, 11
+  deselected (cuda); the 3 failed + 17 errors are all in
+  `tests/test_glb_http.py` from the local environment's fastapi 0.115.0 /
+  starlette 1.7.0 mismatch (`Router.__init__() got an unexpected keyword
+  argument 'on_startup'`), unrelated to the refactored files.
+
 ## Fleet multimodal prior-assisted re-evaluation and C++ multimodal integration (2026-12-21)
 
 Prompted by a review that MapAnything is a unified multi-modal architecture

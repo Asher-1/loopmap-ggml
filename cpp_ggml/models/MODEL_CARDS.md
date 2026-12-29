@@ -24,7 +24,10 @@ unified-memory no-offload auto policy, `accelerate_backend` selector, native
 `CUDA -> Metal -> Vulkan -> CPU` auto order) are implemented in
 `src/schedule.cpp`/`src/backend.cpp`/`src/cli.cpp`/`src/capi.cpp`; the new
 Python MLX/portable-PyTorch hardware backends are Python-only and do not
-change the shipped GGUF weights, gates or measured C++ numbers. The 2026-12-17 evening build adds the
+change the shipped GGUF weights, gates or measured C++ numbers. The Python
+tree is also synced through fork main `9fc415c` (2026-12-29: the merge of
+`facebookresearch:main` at `551a64e`, eight behavior-preserving helper
+extractions with no C++ semantic change). The 2026-12-17 evening build adds the
 exact F32 W8A16 row scale
 (resident == old staging bit-exact), tightened W8A16 + normalized schedule
 gates, the CUDA kernel-fusion/raw-F16/softmax work and the vectorized Vulkan

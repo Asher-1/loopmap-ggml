@@ -617,7 +617,12 @@ behavior-preserving validation refactors `a0824cc`, `75a4c76`, `b5892f3`,
 CUDA, AMD ROCm, Intel XPU, Apple MPS/MLX, and CPU). `git diff upstream/main --
 . ':!cpp_ggml'` contains only the fork integration files (`.gitignore`,
 `.gitmodules`, `.vscode/settings.json`, `AGENTS.md`, `README.md`, `ruff.toml`,
-`run_loopmap_recon.sh`). `1e0c48f` is Triton-only: the C++ host k-means in
+`run_loopmap_recon.sh`). The fork main is also synced through `9fc415c`
+(2026-12-29): it merges `facebookresearch:main` at `551a64e`, eight
+behavior-preserving Python helper extractions (`accelerated/config.py`,
+`cli/benchmark_memory.py`, `cli/infer.py`, `sequence_parallel.py`,
+`accelerated/schedule.py`, `inference.py`) with no model, CLI, schedule or
+numeric change. `1e0c48f` is Triton-only: the C++ host k-means in
 `src/sparse_attn.cpp` has no Triton `tl.atomic_add` kernel and needs no change;
 `7b8a2a7`'s new `loopmap/mlx/*`, `loopmap/models/accelerated/pytorch_ops.py`,
 `loopmap/models/_device.py`, ROCm/XPU Triton gating, compute-dtype matrix,
